@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from soundings.adapters.base import LoaderAdapter
 from soundings.contracts.source_ref import SourceRef
 
 logger = logging.getLogger(__name__)
@@ -122,9 +123,15 @@ async def get_sub_areas(
                     # value per place.
                     """
                     SELECT DISTINCT ON (iv.place_id)
-                        iv.place_id, iv.value, iv.period, ind.higher_is
+                        iv.place_id, iv.value, iv.period, ind.higher_is,
+                        iv.retrieved_at, iv.caveats, s.id AS source_id,
+                        s.label AS source_label, s.publisher, s.publisher_url,
+                        s.dataset_url, s.licence, s.refresh_cadence,
+                        (SELECT MAX(lr.finished_at) FROM data.loader_run lr
+                         WHERE lr.source_id = s.id AND lr.status = 'ok') AS last_success
                     FROM data.indicator_value iv
                     JOIN catalogue.indicator ind ON ind.key = iv.indicator_key
+                    JOIN catalogue.source s ON s.id = iv.source_id
                     WHERE iv.place_id = ANY(:child_ids)
                       AND iv.indicator_key = :indicator_key
                       AND (CAST(:period AS text) IS NULL OR iv.period = :period)
@@ -144,6 +151,8 @@ async def get_sub_areas(
     # 3. Fetch parent's value and percentile (context only)
     parent_value: float | None = None
     parent_percentile: float | None = None
+    parent_source: SourceRef | None = None
+    parent_caveats: list[str] = []
     try:
         parent_result = await orchestrator._fetch_one(
             input.indicator_key, input.place_id, input.period
@@ -151,6 +160,9 @@ async def get_sub_areas(
         if parent_result:
             parent_value = parent_result.value
             parent_percentile = parent_result.benchmark_percentile
+            if parent_value is not None:
+                parent_source = parent_result.source
+                parent_caveats = list(parent_result.caveats)
     except Exception:
         logger.debug(
             "Could not fetch parent value for %s / %s",
@@ -187,10 +199,35 @@ async def get_sub_areas(
     # 6. Cap at limit
     sub_areas = sub_areas[: input.limit]
 
-    # 7. Determine period used
-    period_used = ""
-    if value_rows:
-        period_used = value_rows[0].period or ""
+    # 7. Preserve provenance and caveats for the rows actually returned.
+    returned_ids = {area.place_id for area in sub_areas}
+    sources: dict[tuple[str, str], SourceRef] = {}
+    caveats = set(parent_caveats)
+    periods: set[str] = set()
+    if parent_source is not None:
+        sources[(parent_source.source_id, parent_source.retrieved_at.isoformat())] = parent_source
+    for row in value_rows:
+        if row.place_id not in returned_ids:
+            continue
+        periods.add(row.period)
+        caveats.update(row.caveats or [])
+        source_key = (row.source_id, row.retrieved_at.isoformat())
+        if source_key not in sources:
+            sources[source_key] = SourceRef(
+                source_id=row.source_id,
+                source_label=row.source_label,
+                publisher=row.publisher,
+                publisher_url=row.publisher_url,
+                dataset_url=row.dataset_url,
+                licence=row.licence,
+                retrieved_at=row.retrieved_at,
+                cache_status=LoaderAdapter._compute_cache_status(
+                    row.last_success, row.refresh_cadence
+                ),
+            )
+    period_used = next(iter(periods)) if len(periods) == 1 else ""
+    if len(periods) > 1:
+        caveats.add("Returned neighbourhood values have different reference periods.")
 
     return GetSubAreasOutput(
         parent_place_id=input.place_id,
@@ -200,6 +237,8 @@ async def get_sub_areas(
         parent_value=parent_value,
         parent_percentile=parent_percentile,
         period=period_used,
+        sources=list(sources.values()),
+        caveats=sorted(caveats),
     )
 
 
