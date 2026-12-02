@@ -95,9 +95,12 @@ async def test_sub_areas_with_null_period_does_not_raise() -> None:
                 text(
                     "INSERT INTO data.indicator_value "
                     "(place_id, indicator_key, period, value, source_id, retrieved_at, caveats) "
-                    "VALUES (:pid, 'population.total', '2024', :v, :src, :ret, '[]'::jsonb)"
+                    "VALUES (:pid, 'population.total', '2024', :v, :src, :ret, CAST(:caveats AS jsonb))"
                 ),
-                {"pid": cid, "v": val, "src": "ons.mid_year_estimates", "ret": now},
+                {
+                    "pid": cid, "v": val, "src": "ons.mid_year_estimates", "ret": now,
+                    "caveats": '["Synthetic coverage caveat"]',
+                },
             )
 
     orchestrator = MagicMock()
@@ -111,6 +114,12 @@ async def test_sub_areas_with_null_period_does_not_raise() -> None:
 
     assert len(out.sub_areas) == 3
     assert {round(s.value or 0) for s in out.sub_areas} == {10, 20, 30}
+    assert out.period == "2024"
+    assert out.caveats == ["Synthetic coverage caveat"]
+    assert len(out.sources) == 1
+    assert out.sources[0].source_id == "ons.mid_year_estimates"
+    assert out.sources[0].retrieved_at == now
+    assert out.sources[0].dataset_url
 
 
 def test_worst_first_sort_respects_indicator_direction() -> None:
