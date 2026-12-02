@@ -43,6 +43,27 @@ CAVEATS = (
 )
 
 
+def candidate_indicators() -> list[dict[str, Any]]:
+    """Draft catalogue entries; intentionally not part of the active seed."""
+    return [
+        {
+            "key": key,
+            "label": column,
+            "description": (
+                "Published Good Place Index measure; "
+                "not an assessment by Soundings."
+            ),
+            "unit": key.rsplit("_", 1)[-1],
+            "higher_is": "worse",
+            "source_id": SOURCE_ID,
+            "available_at": ["lsoa21"],
+            "refresh_cadence": "static",
+            "caveats": list(CAVEATS),
+        }
+        for column, key in COLUMNS.items()
+    ]
+
+
 def read_rows(path: Path) -> Iterator[dict[str, Any]]:
     """Read a publisher XLS or an exact CSV export of its data sheet."""
     if path.suffix.lower() == ".csv":
@@ -56,7 +77,7 @@ def read_rows(path: Path) -> Iterator[dict[str, Any]]:
     try:
         xlrd = importlib.import_module("xlrd")
     except ModuleNotFoundError as exc:
-        raise RuntimeError("Run with uv run --with xlrd>=2.0.2 (quoted in shell)") from exc
+        raise RuntimeError("Install xlrd for legacy .xls input (see runbook)") from exc
     book = xlrd.open_workbook(str(path), on_demand=True)
     try:
         sheet = book.sheet_by_name(SHEET)
