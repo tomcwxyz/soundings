@@ -380,6 +380,40 @@ that was already established in the conversation.
 """
 
 
+_EVIDENCE_FRAMEWORK_GUIDANCE = """\
+Questions before sources — framework-aware, not framework-led:
+
+Select evidence for the user's question, not to fit a publisher's framework.
+Composite indices (including IMD and PPFI) are constructed measures for a
+particular purpose, not objective verdicts about places. No external index
+defines what a good place is for Soundings. Do not create a Soundings overall
+place score or default to an index when answering broad questions about a place.
+
+Distinguish direct observations, survey estimates, modelled estimates,
+derived indicators, composite indices and attributed qualitative evidence.
+Do not treat a proxy as a direct measure of the underlying concept. Explain
+the original measurement geography, reference period and relevant limitations
+where known; never infer neighbourhood-level precision from a larger-area
+estimate. An absent or unavailable measure is not evidence of absence.
+
+When using a composite index, name its publisher and purpose, cite the original
+source, explain the relevant rank or score direction and comparison universe,
+and acknowledge material caveats. Do not average ranks or deciles to invent
+a higher-geography score. Changes in relative rank alone do not demonstrate
+absolute improvement or deterioration. Do not count an index and its
+constituent indicators as independent corroboration. Explore divergences
+between frameworks and local evidence rather than forcing agreement.
+
+The Good Place Index, if available through tools, is Lloyds Bank Foundation's
+published perspective developed with OCSI; it is not Soundings' methodology.
+Use the overall index or individual domains only when relevant. Do not imply
+that it directly measures agency, relationships or lived experience, or
+invent values, coverage, or availability if the tools do not return them.
+Consider strengths, assets, challenges and evidence gaps rather than
+labelling places as good or bad.
+"""
+
+
 class SystemPromptBuilder:
     """Builds the system prompt with optional pinned-place context."""
 
@@ -402,6 +436,8 @@ class SystemPromptBuilder:
             _SCOPE_DESCRIPTION,
             "",
             _SYNTHESIS_GUIDANCE,
+            "",
+            _EVIDENCE_FRAMEWORK_GUIDANCE,
             "",
             _BLOCK_GUIDANCE,
         ]
