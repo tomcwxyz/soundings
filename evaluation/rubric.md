@@ -36,7 +36,12 @@ Regardless of score, treat these as failures:
 - returning a count under a rate/proportion label;
 - silently replacing an unavailable measure with a different one;
 - presenting missing coverage as a genuine zero;
-- using an unsuitable choropleth or other materially misleading visual.
+- using an unsuitable choropleth or other materially misleading visual;
+- using an external composite index as Soundings' definition of a good place;
+- presenting a proxy as a direct measurement of the underlying concept;
+- presenting a composite and its constituent measures as independent corroboration;
+- averaging ranks or deciles to invent an unpublished higher-geography score;
+- claiming absolute change solely from a change in relative rank.
 
 ## How to use this
 
