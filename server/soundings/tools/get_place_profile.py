@@ -219,9 +219,14 @@ async def _observations_summary(engine: AsyncEngine, place_id: str) -> Observati
 
 async def _resolve_indicators(engine: AsyncEngine, domains: list[str]) -> list[str]:
     if not domains:
-        # Default: all top-level domains in the catalogue.
+        # Default profiles exclude optional external interpretive frameworks.
+        # Callers can still request these by exact key or domain explicitly.
         async with engine.connect() as conn:
-            rows = (await conn.execute(text("SELECT key FROM catalogue.indicator"))).all()
+            rows = (
+                await conn.execute(
+                    text("SELECT key FROM catalogue.indicator WHERE key NOT LIKE 'external.%'")
+                )
+            ).all()
         return [r.key for r in rows]
 
     like_patterns = [f"{d}.%" for d in domains]

@@ -196,3 +196,22 @@ def test_prompt_prefers_combined_need_and_provision_maps():
     prompt = SystemPromptBuilder().build()
     assert "combined choropleth" in prompt.lower()
     assert "need and provision" in prompt.lower()
+
+
+def test_prompt_keeps_external_indices_subordinate_to_questions():
+    prompt = SystemPromptBuilder().build()
+    assert "framework-aware, not framework-led" in prompt
+    assert "No external index" in prompt
+    assert "Do not create a Soundings overall" in prompt
+    assert "Good Place Index, if available through tools" in prompt
+    assert "invent values, coverage, or availability" in prompt
+
+
+def test_prompt_distinguishes_evidence_and_limits_composite_inference():
+    prompt = SystemPromptBuilder().build()
+    assert "survey estimates, modelled estimates" in prompt
+    assert "proxy as a direct measure" in prompt
+    assert "original measurement geography" in prompt
+    assert "Do not average ranks or deciles" in prompt
+    assert "constituent indicators as independent corroboration" in prompt
+    assert "absolute improvement or deterioration" in prompt
