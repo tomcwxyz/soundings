@@ -208,6 +208,8 @@ food hygiene ratings.
 - [ ] Housing affordability — withdrawn 2026-12-23: NM_173_1 counts jobs. ONS
       publishes the ratio as a spreadsheet, so it needs its own loader.
 - [x] Ask limits — per visitor (hour and day) and a daily budget; see `.env.example`.
+- [x] Contributor sign-in — real emails, and a check that people belong to the
+      organisation they name; see the runbook.
 - [x] Crime rates — now from ONS's Police Force Area data tables (`ons.crime`).
       The old ones counted crimes within a mile of a council's centre.
 - [ ] Antisocial behaviour — not in the ONS recorded crime tables; needs another

@@ -1,19 +1,12 @@
 ---
-// /contribute — public page where organisations sign up, authenticate, and
-// submit observations. Three states:
-//   1. Unauthenticated: existing-org magic link form + new-org sign-up form
-//   2. Authenticated (cookie present): observation submission form
-//   3. Submitted (client-side): confirmation + "submit another" link
-//
-// The contributor session cookie (`soundings_contrib_session`) is signed by
-// the API with an HMAC secret. The UI can't verify the signature server-side,
-// so we only check that the cookie *exists* and has the `<org_id>.<sig>`
-// shape — the actual auth check happens when the form is submitted to the
-// API, which will reject invalid cookies with 401. Showing the form to
-// someone with a forged cookie is harmless because they can't submit.
+// /contribute — organisations sign in and submit observations. Shows one of:
+//   1. The emailed link's "Sign in" button (#token=… in the address)
+//   2. Not signed in: find your organisation, or ask to join
+//   3. Signed in: the observation form, then a confirmation
 import Base from "../layouts/Base.astro";
 import MagicLinkAuth from "../components/MagicLinkAuth.astro";
 import ObservationForm from "../components/ObservationForm.astro";
+import { getContributor } from "../lib/api";
 
 export const prerender = false;
 
@@ -27,32 +20,15 @@ const publicApiBase =
 const url = new URL(Astro.request.url);
 const initialPlaceId = url.searchParams.get("place_id") ?? undefined;
 
-// --- Detect auth state from the contributor session cookie -----------------
-const cookieHeader = Astro.request.headers.get("cookie") ?? "";
-let authenticatedOrgId: string | null = null;
-
-function parseContribCookie(header: string): string | null {
-  for (const pair of header.split(";")) {
-    const trimmed = pair.trim();
-    if (!trimmed.startsWith("soundings_contrib_session=")) continue;
-    const value = decodeURIComponent(trimmed.slice("soundings_contrib_session=".length));
-    // Cookie format is `<org_id>.<hmac_signature>`.
-    const dotIdx = value.lastIndexOf(".");
-    if (dotIdx <= 0) return null;
-    return value.slice(0, dotIdx);
-  }
-  return null;
-}
-
-authenticatedOrgId = parseContribCookie(cookieHeader);
-const isAuthenticated = authenticatedOrgId !== null;
+// The server checks the cookie, so an expired sign-in shows the sign-in forms.
+const contributor = await getContributor(Astro.request.headers.get("cookie"));
 ---
 
 <Base title="Contribute — Soundings">
   <div
     id="contribute-root"
     data-api-base={publicApiBase}
-    data-organisation-id={authenticatedOrgId ?? ""}
+    data-organisation-id={contributor?.organisation_id ?? ""}
   >
     <header class="contribute-header">
       <h1>Contribute an observation</h1>
@@ -63,18 +39,24 @@ const isAuthenticated = authenticatedOrgId !== null;
       </p>
     </header>
 
-    {isAuthenticated ? (
+    <section id="sign-in" class="sign-in" hidden>
+      <h2>Sign in to contribute</h2>
+      <p id="sign-in-error" class="error" role="alert" hidden></p>
+      <button type="button" id="sign-in-button">Sign in</button>
+    </section>
+
+    {contributor ? (
       <>
         <section class="authed-intro">
           <p class="signed-in">
-            Signed in as <code>{authenticatedOrgId}</code>.
-            Observations will be attributed publicly to this organisation.
+            Signed in for <strong>{contributor.organisation_name}</strong>.
+            Observations are published under this name.
           </p>
         </section>
 
         <ObservationForm
-          organisationId={authenticatedOrgId!}
-          organisationName={authenticatedOrgId!}
+          organisationId={contributor.organisation_id}
+          organisationName={contributor.organisation_name}
           initialPlaceId={initialPlaceId}
         />
 
@@ -92,14 +74,13 @@ const isAuthenticated = authenticatedOrgId !== null;
     ) : (
       <>
         <div class="contribute-grid">
-          <MagicLinkAuth idPrefix="existing" />
+          <MagicLinkAuth />
 
           <section class="signup-card">
-            <h3>New organisation</h3>
+            <h3>Other organisations</h3>
             <p class="muted">
-              If your organisation isn't in a public register, sign up here.
-              We'll create a lightweight profile so you can contribute
-              observations.
+              If your organisation isn't on a public register, ask to join
+              here. We check each request, then email you a link to sign in.
             </p>
             <form id="signup-form" class="auth-form">
               <div class="form-row">
@@ -109,11 +90,13 @@ const isAuthenticated = authenticatedOrgId !== null;
                   id="signup-name"
                   name="name"
                   placeholder="e.g. Hackney Community Food Network"
+                  minlength="2"
+                  maxlength="120"
                   required
                 />
               </div>
               <div class="form-row">
-                <label for="signup-email">Contact email</label>
+                <label for="signup-email">Email</label>
                 <input
                   type="email"
                   id="signup-email"
@@ -124,7 +107,7 @@ const isAuthenticated = authenticatedOrgId !== null;
                 />
               </div>
               <div class="form-row">
-                <label for="signup-place-search">Primary place</label>
+                <label for="signup-place-search">Main place you work in</label>
                 <input
                   type="text"
                   id="signup-place-search"
@@ -135,21 +118,18 @@ const isAuthenticated = authenticatedOrgId !== null;
                 <input type="hidden" id="signup-place-id" name="primary_place_id" />
                 <ul id="signup-place-results" class="autocomplete-results" hidden></ul>
               </div>
-              <p id="signup-error" class="error" hidden></p>
-              <button type="submit">Sign up</button>
+              <p id="signup-error" class="error" role="alert" hidden></p>
+              <button type="submit">Ask to join</button>
             </form>
-            <div id="signup-success" class="success-message" hidden>
-              <h4>Organisation created</h4>
+            <div id="signup-success" class="success-message" role="status" hidden>
+              <h4>Request received</h4>
               <p>
-                Your organisation profile is ready. Now send yourself a magic
-                link below to sign in and start contributing.
+                We'll check your request and email you a link to sign in.
+                This can take a few days.
               </p>
             </div>
           </section>
         </div>
-
-        {/* Pre-filled magic link form, shown after a new-org sign-up */}
-        <MagicLinkAuth idPrefix="prefill" />
       </>
     )}
   </div>
@@ -259,6 +239,16 @@ const isAuthenticated = authenticatedOrgId !== null;
     font-size: var(--font-size-sm);
     margin-bottom: var(--space-md);
   }
+  .sign-in {
+    margin-bottom: var(--space-xl);
+  }
+  /* The global button style would otherwise override the attribute. */
+  .sign-in button[hidden] {
+    display: none;
+  }
+  .sign-in h2 {
+    margin: 0 0 var(--space-md);
+  }
   .authed-intro {
     margin-bottom: var(--space-md);
   }
@@ -269,14 +259,6 @@ const isAuthenticated = authenticatedOrgId !== null;
     border-left: 3px solid var(--color-accent);
     padding: var(--space-sm) var(--space-md);
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  }
-  .signed-in code {
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 0.9em;
-    background: var(--color-bg);
-    padding: 0.1em 0.4em;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-border-light);
   }
   .confirmation {
     padding: var(--space-lg);

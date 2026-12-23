@@ -42,7 +42,8 @@ from soundings.capture.sanitisation.build import build_default_pipeline
 from soundings.capture.sanitisation.config import load_sanitisation_config
 from soundings.capture.sanitiser_worker import SanitiserWorker
 from soundings.catalogue.loader import load_catalogue_into_db
-from soundings.contribute.auth import MagicLinkService, StubEmailSender
+from soundings.contribute.access import AccessService
+from soundings.contribute.auth import build_magic_links
 from soundings.core.config import get_settings
 from soundings.db.engine import get_engine
 from soundings.geography.service import GeographyService
@@ -62,6 +63,7 @@ from soundings.http.tools import router as tools_router
 from soundings.mcp.server import build_mcp_server
 from soundings.orchestration.orchestrator import IndicatorOrchestrator
 from soundings.orchestration.registry import AdapterRegistry
+from soundings.seed.themes import seed_themes
 
 CATALOGUE_DIR = Path(__file__).resolve().parent.parent.parent / "catalogue"
 POSTCODES_IO_TTL = timedelta(hours=720)
@@ -114,6 +116,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         sources_path=CATALOGUE_DIR / "sources.yaml",
         indicators_path=CATALOGUE_DIR / "indicators.yaml",
     )
+    await seed_themes(engine)  # observations can't be submitted without them
 
     registry = build_adapter_registry(engine)
 
@@ -140,10 +143,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine,
         threshold=sanitisation_config.asker_purpose.rate_limit.full_consent_per_session_per_hour,
     )
-    app.state.magic_link_service = MagicLinkService(
-        engine,
-        StubEmailSender(),
-        cookie_secret=get_settings().contributor_cookie_secret,
+    app.state.magic_link_service = build_magic_links(engine, settings)
+    app.state.contributor_access = AccessService(
+        engine, app.state.magic_link_service, alert=send_alert
     )
 
     # Full six-rule pipeline assembled by build_default_pipeline. Loads

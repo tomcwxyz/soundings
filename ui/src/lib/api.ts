@@ -322,3 +322,23 @@ export async function submitObservation(
     cookieHeader: opts.cookieHeader,
   });
 }
+
+export interface Contributor {
+  organisation_id: string;
+  organisation_name: string;
+}
+
+/** Who is signed in to contribute, or null. Runs on the server. */
+export async function getContributor(
+  cookieHeader: string | null,
+): Promise<Contributor | null> {
+  if (!cookieHeader?.includes("soundings_contrib_session=")) return null;
+  try {
+    const response = await fetch(`${apiBase()}/v1/contribute/session`, {
+      headers: { Accept: "application/json", Cookie: cookieHeader },
+    });
+    return response.ok ? ((await response.json()) as Contributor) : null;
+  } catch {
+    return null;
+  }
+}

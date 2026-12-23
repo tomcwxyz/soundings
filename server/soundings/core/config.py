@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     # Signs contributor sign-in cookies. Empty means a temporary per-process secret.
     contributor_cookie_secret: str = ""
+    # Sender for contributor emails, e.g. "Soundings <hello@example.org>". Needs
+    # RESEND_API_KEY too, and the domain verified with Resend.
+    email_from: str = ""
+    # Public address of the site, for links in emails. Falls back to ui_origin.
+    public_site_url: str = ""
     ask_model: str = "claude-sonnet-5"
     # Limits on new Ask questions, as each one costs money. Saved answers are free.
     ask_questions_per_hour: int = Field(default=10, ge=0)

@@ -1,14 +1,12 @@
-// Client-side logic for /contribute — the observation submission page.
+// Client-side logic for /contribute:
+//   1. Sign-in from an emailed link
+//   2. Registered organisations: find yours, ask for a link
+//   3. Other organisations: ask to join
+//   4. Observation submission (signed in): form -> POST /v1/observations
 //
-// Handles three flows, all via the public API (proxied through Caddy or
-// same-origin relative paths):
-//   1. Existing-org magic link: search orgs, request link, "check your email"
-//   2. New-org sign-up: name + place + email -> request magic link pre-filled
-//   3. Observation submission (authenticated): form -> POST /v1/observations
-//
-// Autocomplete for places and orgs is powered by the find_place /
-// find_organisations_in_place tools. The API base is read from the
-// `data-api-base` attribute on the page root.
+// The API base is read from the `data-api-base` attribute on the page root.
+
+import { errorDetail } from "../lib/contribute";
 
 interface PlaceMatch {
   id: string;
@@ -19,6 +17,8 @@ interface PlaceMatch {
 interface OrgMatch {
   id: string;
   name: string;
+  registration_number: string | null;
+  place_name: string | null;
 }
 
 const root = document.getElementById("contribute-root");
@@ -39,14 +39,8 @@ if (root) {
       credentials: "include",
     });
     if (!response.ok) {
-      let detail = `${response.status} ${response.statusText}`;
-      try {
-        const errBody = await response.json();
-        if (errBody && errBody.detail) detail = String(errBody.detail);
-      } catch {
-        /* ignore */
-      }
-      throw new Error(detail);
+      const body: unknown = await response.json().catch(() => null);
+      throw new Error(errorDetail(body));
     }
     return (await response.json()) as T;
   }
@@ -151,9 +145,6 @@ if (root) {
     const input = document.getElementById(inputId) as HTMLInputElement | null;
     const hidden = document.getElementById(hiddenId) as HTMLInputElement | null;
     const results = document.getElementById(resultsId);
-    const placeInput = document.getElementById(
-      "existing-org-place-id",
-    ) as HTMLInputElement | null;
     if (!input || !hidden || !results) return;
     const inputEl = input;
     const hiddenEl = hidden;
@@ -165,32 +156,20 @@ if (root) {
       hiddenEl.value = "";
       const query = inputEl.value.trim();
       if (debounceTimer) clearTimeout(debounceTimer);
-      if (query.length < 2) {
+      if (query.length < 3) {
         resultsEl.innerHTML = "";
         hide(resultsEl);
         return;
       }
       debounceTimer = setTimeout(async () => {
-        // Use find_organisations_in_place if a place is selected, else
-        // fall back to a simple name search via find_place won't work —
-        // we only have find_organisations_in_place which needs a place_id.
-        // For the MVP, if no place is set, we show a hint to pick a place.
-        const placeId = placeInput?.value;
-        if (!placeId) {
-          resultsEl.innerHTML =
-            "<li class='autocomplete-hint'>Select a place first to search for organisations operating there.</li>";
-          show(resultsEl);
-          return;
-        }
         try {
-          const out = await postJSON<{ organisations: OrgMatch[] }>(
-            "/v1/tools/find_organisations_in_place",
-            { place_id: placeId, limit: 20 },
+          const response = await fetch(
+            `${apiBase}/v1/contribute/organisations?q=${encodeURIComponent(query)}`,
           );
-          const filtered = (out.organisations ?? []).filter((o) =>
-            o.name.toLowerCase().includes(query.toLowerCase()),
-          );
-          renderResults(filtered.slice(0, 10));
+          if (!response.ok) throw new Error("search failed");
+          const matches = (await response.json()) as OrgMatch[];
+          // Ignore an answer to something since typed over.
+          if (inputEl.value.trim() === query) renderResults(matches);
         } catch {
           resultsEl.innerHTML = "";
           hide(resultsEl);
@@ -202,14 +181,17 @@ if (root) {
       resultsEl.innerHTML = "";
       if (matches.length === 0) {
         resultsEl.innerHTML =
-          "<li class='autocomplete-hint'>No organisations found. Try a new sign-up instead.</li>";
+          "<li class='autocomplete-hint'>No match. If yours isn't on a public register, use the other form.</li>";
         show(resultsEl);
         return;
       }
       for (const m of matches) {
         const item = document.createElement("li");
         item.className = "autocomplete-item";
-        item.textContent = m.name;
+        const details = [m.place_name, m.registration_number].filter(Boolean);
+        item.textContent = details.length
+          ? `${m.name} (${details.join(", ")})`
+          : m.name;
         item.addEventListener("click", () => {
           hiddenEl.value = m.id;
           inputEl.value = m.name;
@@ -228,16 +210,35 @@ if (root) {
     });
   }
 
-  // --- Flow 1: existing org magic link ------------------------------------
-  const existingPlaceInput = document.getElementById(
-    "existing-place-search",
-  ) as HTMLInputElement | null;
-  if (existingPlaceInput) {
-    makePlaceAutocomplete(
-      "existing-place-search",
-      "existing-org-place-id",
-      "existing-place-results",
-    );
+  // --- Sign-in from an emailed link ---------------------------------------
+  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (token) {
+    // Take it out of the address bar and history.
+    history.replaceState(null, "", location.pathname + location.search);
+    const section = document.getElementById("sign-in");
+    const button = document.getElementById(
+      "sign-in-button",
+    ) as HTMLButtonElement;
+    show(section);
+    // A button, because mail scanners open links and would use this one up.
+    button.addEventListener("click", async () => {
+      setError("sign-in-error", null);
+      button.disabled = true;
+      try {
+        await postJSON("/v1/contribute/verify-link", { token });
+        location.reload();
+      } catch (err) {
+        hide(button);
+        setError(
+          "sign-in-error",
+          `${err instanceof Error ? err.message : String(err)} You can ask for another below.`,
+        );
+      }
+    });
+  }
+
+  // --- Registered organisations -------------------------------------------
+  if (document.getElementById("existing-org-form")) {
     makeOrgAutocomplete(
       "existing-org-search",
       "existing-org-id",
@@ -283,13 +284,13 @@ if (root) {
             err instanceof Error ? err.message : String(err),
           );
           submitBtn.disabled = false;
-          submitBtn.textContent = "Send magic link";
+          submitBtn.textContent = "Email me a link";
         }
       });
     }
   }
 
-  // --- Flow 2: new org sign-up --------------------------------------------
+  // --- Other organisations ------------------------------------------------
   const signupForm = document.getElementById(
     "signup-form",
   ) as HTMLFormElement | null;
@@ -315,7 +316,7 @@ if (root) {
       if (!placeId) {
         setError(
           "signup-error",
-          "Please select a primary place from the suggestions.",
+          "Please choose a place from the suggestions.",
         );
         return;
       }
@@ -323,81 +324,27 @@ if (root) {
         "button[type=submit]",
       ) as HTMLButtonElement;
       submitBtn.disabled = true;
-      submitBtn.textContent = "Signing up…";
+      submitBtn.textContent = "Sending…";
       try {
-        const out = await postJSON<{
-          status: string;
-          organisation_id: string;
-        }>("/v1/contribute/signup", {
+        await postJSON("/v1/contribute/signup", {
           name,
           email,
           primary_place_id: placeId,
         });
-        // After signup, pre-fill the magic-link form with the new org_id
-        const prefillOrgId = document.getElementById(
-          "prefill-org-id",
-        ) as HTMLInputElement | null;
-        const prefillOrgName = document.getElementById(
-          "prefill-org-name",
-        ) as HTMLInputElement | null;
-        const prefillEmail = document.getElementById(
-          "prefill-email",
-        ) as HTMLInputElement | null;
-        if (prefillOrgId) prefillOrgId.value = out.organisation_id;
-        if (prefillOrgName) prefillOrgName.value = name;
-        if (prefillEmail) prefillEmail.value = email;
         hide(signupForm);
         show(document.getElementById("signup-success"));
-        show(document.getElementById("prefill-magic-link-section"));
       } catch (err) {
         setError(
           "signup-error",
           err instanceof Error ? err.message : String(err),
         );
         submitBtn.disabled = false;
-        submitBtn.textContent = "Sign up";
+        submitBtn.textContent = "Ask to join";
       }
     });
   }
 
-  // --- Flow 2b: pre-filled magic link request for newly signed-up org ------
-  const prefillForm = document.getElementById(
-    "prefill-magic-link-form",
-  ) as HTMLFormElement | null;
-  if (prefillForm) {
-    prefillForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const orgId = (
-        document.getElementById("prefill-org-id") as HTMLInputElement
-      ).value;
-      const email = (
-        document.getElementById("prefill-email") as HTMLInputElement
-      ).value;
-      setError("prefill-error", null);
-      const submitBtn = prefillForm.querySelector(
-        "button[type=submit]",
-      ) as HTMLButtonElement;
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Sending…";
-      try {
-        await postJSON<{ status: string }>("/v1/contribute/request-link", {
-          organisation_id: orgId,
-          email,
-        });
-        hide(prefillForm);
-        show(document.getElementById("prefill-success"));
-      } catch (err) {
-        setError(
-          "prefill-error",
-          err instanceof Error ? err.message : String(err),
-        );
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Send magic link";
-      }
-    });
-  }
-
-  // --- Flow 3: observation submission (authenticated) ---------------------
+  // --- Observation submission (signed in) ---------------------------------
   const obsForm = document.getElementById(
     "observation-form",
   ) as HTMLFormElement | null;

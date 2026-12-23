@@ -105,6 +105,8 @@ class CharityCommissionLoader(LoaderAdapter):
 
         unresolved = sum(1 for r in rows if not resolved.get(r.get("postcode", "")))
         note_pieces: list[str] = []
+        if rows and not any(r.get("contact_email_sha256") for r in rows):
+            note_pieces.append("no contact emails found — contributors need checking by hand")
         if unresolved:
             note_pieces.append(
                 f"{unresolved} charities with unresolved postcodes — "

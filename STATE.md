@@ -145,7 +145,7 @@ Shipped on `feat/observations-mvp`, merged into this baseline on 29 August 2026.
 A hybrid contribution layer sitting alongside the read-only indicator stack: organisations record short, attributed observations (quantitative or qualitative) against a place, a theme and optionally an existing indicator.
 
 - New `catalogue.theme`, `data.observation` and `contribution.contributor_session` tables (migration `0016_observation_schema`, renumbered during the 16 September integration to chain after the 360Giving/temporal migrations `0011`–`0015`). 12 initial themes seeded.
-- **Hybrid sign-up:** organisations already in `data.organisation` (Charity Commission, FindThatCharity) self-identify via magic-link auth; organisations not in any register get a lightweight profile created on sign-up (`source_id = 'ctx.manual_signup'`). Both paths produce a `data.organisation.id` that observations reference.
+- **Hybrid sign-up:** organisations sign in with an emailed link. Those on a register get one straight away if the address matches the register's contact email or website; everyone else waits for the site owner to approve them (`python -m soundings.contribute.admin`). Approving an organisation on no register creates its profile (`source_id = 'ctx.manual_signup'`).
 - Append-only, auto-accept, public attribution for the MVP — no moderation queue yet.
 - `POST /v1/observations` submission endpoint, and `get_observations` surfaced through HTTP, MCP, and the `/v1/ask` dispatcher.
 - UI: an observations panel on `/place/[id]`, a public `/observations` stream, and a `/contribute` submission form (with a footer nav link alongside Explore/Corpus/About).

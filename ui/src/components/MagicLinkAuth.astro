@@ -1,124 +1,51 @@
 ---
-// Magic-link request form for existing organisations. Provides a place
-// autocomplete, an org autocomplete (scoped to that place), an email field,
-// and a submit button. On success, hides the form and shows a "check your
-// email" message. All client-side logic lives in scripts/contribute_page.ts.
-//
-// Props:
-//   idPrefix — namespace for element IDs so the component can be embedded
-//              multiple times (e.g. the pre-filled variant after sign-up).
-
-interface Props {
-  idPrefix?: string;
-  prefillOrgId?: string;
-  prefillOrgName?: string;
-  prefillEmail?: string;
-}
-
-const {
-  idPrefix = "existing",
-  prefillOrgId,
-  prefillOrgName,
-  prefillEmail,
-} = Astro.props;
-
-const isPrefill = idPrefix === "prefill";
+// Sign-in form for organisations we already hold from a public register. The
+// client-side logic lives in scripts/contribute_page.ts.
 ---
 
-{isPrefill ? (
-  <section id="prefill-magic-link-section" class="magic-link-auth" hidden>
-    <h3>Send a magic link</h3>
-    <p class="muted">
-      Your organisation has been created. Enter the email you signed up with
-      and we'll send a magic link so you can start contributing observations.
-    </p>
-    <form id="prefill-magic-link-form" class="auth-form">
-      <div class="form-row">
-        <label for="prefill-org-name">Organisation</label>
-        <input
-          type="text"
-          id="prefill-org-name"
-          value={prefillOrgName ?? ""}
-          readonly
-        />
-        <input type="hidden" id="prefill-org-id" value={prefillOrgId ?? ""} />
-      </div>
-      <div class="form-row">
-        <label for="prefill-email">Email</label>
-        <input
-          type="email"
-          id="prefill-email"
-          name="email"
-          value={prefillEmail ?? ""}
-          required
-          autocomplete="email"
-        />
-      </div>
-      <p id="prefill-error" class="error" hidden></p>
-      <button type="submit">Send magic link</button>
-    </form>
-    <div id="prefill-success" class="success-message" hidden>
-      <h4>Check your email</h4>
-      <p>
-        We've sent a magic link to your email address. Click the link to sign
-        in and start contributing observations.
-      </p>
+<section class="magic-link-auth">
+  <h3>Organisations on a public register</h3>
+  <p class="muted">
+    Find your organisation and enter your email address. If it matches the
+    contact details on the register, we'll email you a link to sign in. If
+    not, we'll check your request first.
+  </p>
+  <form id="existing-org-form" class="auth-form">
+    <div class="form-row">
+      <label for="existing-org-search">Organisation</label>
+      <input
+        type="text"
+        id="existing-org-search"
+        placeholder="Start typing its name"
+        autocomplete="off"
+        required
+      />
+      <input type="hidden" id="existing-org-id" />
+      <ul id="existing-org-results" class="autocomplete-results" hidden></ul>
     </div>
-  </section>
-) : (
-  <section class="magic-link-auth">
-    <h3>Existing organisation</h3>
-    <p class="muted">
-      If your organisation is already in a public register (Charity
-      Commission, FindThatCharity), find it and request a magic link.
-    </p>
-    <form id="existing-org-form" class="auth-form">
-      <div class="form-row">
-        <label for="existing-place-search">Place</label>
-        <input
-          type="text"
-          id="existing-place-search"
-          placeholder="Search for a place (e.g. Hackney, E8 1AB)"
-          autocomplete="off"
-        />
-        <input type="hidden" id="existing-org-place-id" />
-        <ul id="existing-place-results" class="autocomplete-results" hidden></ul>
-      </div>
-      <div class="form-row">
-        <label for="existing-org-search">Organisation</label>
-        <input
-          type="text"
-          id="existing-org-search"
-          placeholder="Search for your organisation"
-          autocomplete="off"
-        />
-        <input type="hidden" id="existing-org-id" />
-        <ul id="existing-org-results" class="autocomplete-results" hidden></ul>
-      </div>
-      <div class="form-row">
-        <label for="existing-org-email">Email</label>
-        <input
-          type="email"
-          id="existing-org-email"
-          name="email"
-          placeholder="you@organisation.org.uk"
-          required
-          autocomplete="email"
-        />
-      </div>
-      <p id="existing-org-error" class="error" hidden></p>
-      <button type="submit">Send magic link</button>
-    </form>
-    <div id="existing-org-success" class="success-message" hidden>
-      <h4>Check your email</h4>
-      <p>
-        If an organisation matches the details you provided, we've sent a
-        magic link to your email. Click the link to sign in and start
-        contributing observations.
-      </p>
+    <div class="form-row">
+      <label for="existing-org-email">Email</label>
+      <input
+        type="email"
+        id="existing-org-email"
+        name="email"
+        placeholder="you@organisation.org.uk"
+        required
+        autocomplete="email"
+      />
     </div>
-  </section>
-)}
+    <p id="existing-org-error" class="error" role="alert" hidden></p>
+    <button type="submit">Email me a link</button>
+  </form>
+  <div id="existing-org-success" class="success-message" role="status" hidden>
+    <h4>Check your email</h4>
+    <p>
+      If your address matches the register, a link is on its way. It works
+      once and lasts 15 minutes. If it doesn't match, we'll check your request
+      ourselves and email you, which can take a few days.
+    </p>
+  </div>
+</section>
 
 <style>
   .magic-link-auth {

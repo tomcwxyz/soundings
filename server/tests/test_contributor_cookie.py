@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from soundings.contribute import auth
-from soundings.contribute.auth import MagicLinkService, StubEmailSender
+from soundings.contribute.auth import MagicLinkService
 
 ORG_ID = "GB-CHC-4000000"
 OLD_PUBLIC_SECRET = "soundings-dev-cookie-secret-change-me"  # noqa: S105
@@ -15,7 +15,7 @@ STRONG_SECRET = "s" * 40
 
 
 def _service(secret: str | None = None) -> MagicLinkService:
-    return MagicLinkService(None, StubEmailSender(), cookie_secret=secret)  # type: ignore[arg-type]
+    return MagicLinkService(None, None, cookie_secret=secret)  # type: ignore[arg-type]
 
 
 def test_cookie_signed_with_the_old_public_default_is_rejected() -> None:
