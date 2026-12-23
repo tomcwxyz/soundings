@@ -1,6 +1,6 @@
 # Project: Soundings
 
-An open insight commons for understanding UK places. Single MCP server wrapping UK open data (population, health, crime, civil society) behind question-shaped tools, with every consented question added to a public question bank.
+An open insight commons for understanding UK places. Single MCP server wrapping UK open data (population, health, economy, civil society) behind question-shaped tools, with every consented question added to a public question bank.
 
 ## Architecture
 

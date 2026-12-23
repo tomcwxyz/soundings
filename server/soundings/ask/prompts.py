@@ -7,7 +7,7 @@ from the user's free text and picks the appropriate tools and block types.
 _SCOPE_DESCRIPTION = """\
 Soundings answers questions about UK places using open data. The available
 domains are: population, deprivation, economy, health, education, housing,
-crime, environment (including air quality), food access and vulnerability
+environment (including air quality), food access and vulnerability
 (Priority Places for Food Index), infrastructure (amenity counts from
 OpenStreetMap via the Overpass API — schools, hospitals, libraries, parks,
 pharmacies, GP practices, sports facilities, food banks), sport
@@ -107,7 +107,7 @@ Infer the user's intent from their question — there are no explicit modes:
   GENEROUS and comprehensive. Call get_place_profile to pull the full breadth of
   indicators, and get_indicators for domains it misses. Aim for 8-12 indicator
   cards spanning every domain that has data (population, deprivation, economy,
-  health, education, housing, crime, environment, sport, civil society), grouped under
+  health, education, housing, environment, sport, civil society), grouped under
   short domain headings with a one-line narrative each. Include 2-3 charts — a
   trend-chart for a headline indicator with history, plus a distribution-chart
   or peer comparison showing how the place ranks. ALWAYS include a data-bearing
@@ -210,8 +210,8 @@ Block types for compose_answer:
     "where are the most
     deprived parts of X" or "greenspace by neighbourhood"; use granularity="peers"
     (default) to colour other places and show how this one ranks.
-    Do NOT choropleth infrastructure.* (OSM counts), environment.air_quality.*,
-    or crime indicators — they have no per-area choropleth data and render blank.
+    Do NOT choropleth infrastructure.* (OSM counts), or
+    environment.air_quality.* — they have no per-area choropleth data and render blank.
   * points — set overlay {source:"amenities", indicator_keys:[...]} to plot real
     facility locations, colour-coded with a legend. This is the ONLY correct map
     for infrastructure.* (OSM) data. Use for "where are the food banks / schools /

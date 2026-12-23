@@ -25,7 +25,6 @@ from soundings.adapters.openaq.adapter import OpenAqAdapter
 from soundings.adapters.openweather.adapter import OpenWeatherAdapter
 from soundings.adapters.oscr.loader import OscrLoader
 from soundings.adapters.osm_overpass.adapter import OsmOverpassAdapter
-from soundings.adapters.police_uk.adapter import PoliceUkAdapter
 from soundings.adapters.postcodes_io.adapter import PostcodesIoAdapter
 from soundings.adapters.ppfi import PpfiAdapter
 from soundings.adapters.sport_england import SportEnglandActiveLivesAdapter
@@ -87,7 +86,6 @@ def build_adapter_registry(engine: object) -> AdapterRegistry:
     registry.register("ohid.fingertips", OhidFingertipsAdapter)
     registry.register("dwp.statxplore", DwpStatXploreAdapter)
     registry.register("dfe.explore", DfeExploreAdapter)
-    registry.register("police_uk", PoliceUkAdapter)
     registry.register("ons.aps", OnsApsAdapter)
     registry.register("openaq", OpenAqAdapter)
     registry.register("openweather", OpenWeatherAdapter)

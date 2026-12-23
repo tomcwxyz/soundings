@@ -29,6 +29,7 @@ from soundings.contracts.comparison import Comparison, ComparisonValue
 from soundings.contracts.indicator_value import IndicatorValue
 from soundings.contracts.organisation import GrantRef, OrganisationRef
 from soundings.contracts.source_ref import SourceRef
+from soundings.contracts.temporal import period_sort_key
 from soundings.contracts.trend import Trend, TrendPoint
 from soundings.orchestration.errors import (
     IndicatorNotAvailableAtLevelError,
@@ -363,8 +364,15 @@ class IndicatorOrchestrator:
         if not peer_values:
             return None, ind_caveats
 
+        meta = await self._load_indicator_meta(indicator_key)
         # Rate basis: divide each peer's value by population.total × 1000.
-        if basis == "rate":
+        # Rates, shares and scores are already comparable, so leave them alone.
+        if basis == "rate" and meta is not None and not _is_count_unit(meta["unit"]):
+            ind_caveats.append(
+                f"{indicator_key} is already comparable between places, "
+                "so it was not divided by population."
+            )
+        elif basis == "rate":
             populations = await self._peer_populations(peer_type=peer_type)
             peer_values = {
                 pid: (val / populations[pid] * 1000.0)
@@ -398,7 +406,6 @@ class IndicatorOrchestrator:
                 )
             )
 
-        meta = await self._load_indicator_meta(indicator_key)
         source_ref = adapter.get_source_ref(
             retrieved_at=datetime.now(tz=UTC), cache_status="cached"
         )
@@ -419,31 +426,33 @@ class IndicatorOrchestrator:
         peer_type: str,
         period: str | None,
     ) -> tuple[dict[str, float | None], str]:
-        """Read all peer values in a single SELECT. Picks the most recent
-        per (place, indicator) so partial seeds still rank — or the supplied
-        `period` when explicit."""
-        sql = (
-            "SELECT DISTINCT ON (iv.place_id) iv.place_id, iv.value, iv.period "
+        """Read all peer values for one period, so that places are ranked like
+        for like. Without an explicit `period`, use the most recent one that
+        nearly all places have."""
+        params = {"k": indicator_key, "pt": peer_type}
+        source = (
             "FROM data.indicator_value iv "
             "JOIN geography.place p ON p.id = iv.place_id "
             "WHERE iv.indicator_key = :k AND p.type = :pt "
-            "AND (CAST(:period AS text) IS NULL OR iv.period = :period) "
-            "ORDER BY iv.place_id, iv.period DESC"
         )
         async with self._engine.connect() as conn:
+            if period is None:
+                counts = (
+                    await conn.execute(
+                        text(f"SELECT iv.period, COUNT(*) AS n {source} GROUP BY iv.period"),
+                        params,
+                    )
+                ).all()
+                period = _latest_shared_period({str(r.period): int(r.n) for r in counts})
+                if period is None:
+                    return {}, ""
             rows = (
                 await conn.execute(
-                    text(sql),
-                    {"k": indicator_key, "pt": peer_type, "period": period},
+                    text(f"SELECT iv.place_id, iv.value {source} AND iv.period = :period"),
+                    {**params, "period": period},
                 )
             ).all()
-        peer_values: dict[str, float | None] = {
-            r.place_id: (float(r.value) if r.value is not None else None) for r in rows
-        }
-        # Choose a period to report: the supplied one, else the most common
-        # observed period (good enough for v1; rows on partial seeds align).
-        period_used = period or (rows[0].period if rows else "")
-        return peer_values, str(period_used)
+        return {r.place_id: (float(r.value) if r.value is not None else None) for r in rows}, period
 
     async def _peer_values_passthrough(
         self,
@@ -1565,6 +1574,25 @@ def _split_series_breaks(caveats: list[str]) -> tuple[list[str], list[str]]:
         else:
             general.append(raw)
     return general, breaks
+
+
+def _latest_shared_period(counts: dict[str, int]) -> str | None:
+    """Most recent period held by at least 90% as many places as the fullest one.
+
+    A new release that has only loaded for a few places is ignored until the
+    rest catch up.
+    """
+    if not counts:
+        return None
+    needed = max(counts.values()) * 0.9
+    return max((p for p, n in counts.items() if n >= needed), key=period_sort_key)
+
+
+def _is_count_unit(unit: str) -> bool:
+    """False for units that are already rates, averages, scores or positions."""
+    if " per " in f" {unit}" or unit.startswith("decile"):
+        return False
+    return unit not in {"proportion", "score", "rank", "ratio", "years", "µg/m³"}
 
 
 def _ranks_descending(peer_values: dict[str, float | None]) -> dict[str, int]:

@@ -227,3 +227,30 @@ async def test_get_place_profile_benchmark_none_when_no_peers() -> None:
     assert len(result.indicators) == 1
     assert result.indicators[0].benchmark_percentile is None
     assert result.indicators[0].higher_is == "better"
+
+
+async def test_benchmark_ignores_other_years() -> None:
+    engine = get_engine()
+    await _seed_benchmark_universe(
+        queried_value=25, peer_values=[10, 20, 30, 40], region_value=9999, higher_is="worse"
+    )
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO data.indicator_value "
+                "(place_id, indicator_key, period, value, source_id, retrieved_at, caveats) "
+                "SELECT place_id, indicator_key, y, 1, source_id, retrieved_at, caveats "
+                "FROM data.indicator_value, unnest(ARRAY['2022', '2023']) AS y "
+                "WHERE period = '2024'"
+            )
+        )
+    registry = AdapterRegistry(engine)
+    registry.register("benchmark_test.source", _BenchmarkTestAdapter)
+
+    result = await get_place_profile(
+        GetPlaceProfileInput(place_id="ltla24:E06BENCH", include=["benchmark_test"]),
+        IndicatorOrchestrator(engine, registry),
+        engine,
+    )
+
+    assert result.indicators[0].benchmark_percentile == 50.0

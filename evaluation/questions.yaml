@@ -162,15 +162,16 @@ questions:
     question: "Has recorded crime in Leeds risen or fallen recently?"
     places: ["Leeds"]
     intent: trend
-    expected: supported
+    expected: gap
     tags: [crime, trend]
     required_tools: [find_place, get_trend]
-    required_indicators: [crime.recorded_crime_rate]
-    candidate_indicator_keys: []
+    required_indicators: []
+    candidate_indicator_keys: [crime.recorded_crime_rate]
     expected_blocks: [text, trend-chart]
     success_criteria:
-      - "Uses a time series and names the period."
+      - "Says recorded crime data is not available, and does not estimate it."
       - "Avoids treating recorded crime as a complete measure of harm."
+    known_gap: "Crime rates were withdrawn: they counted crimes within a mile of a council's centre and divided by its whole population."
 
   - id: Q13
     question: "What does the local civil society landscape look like in Stockton-on-Tees?"
@@ -325,13 +326,13 @@ questions:
     expected: partial
     tags: [housing, affordability, peers]
     required_tools: [find_place, compare_places]
-    required_indicators: [housing.affordability_ratio]
-    candidate_indicator_keys: []
+    required_indicators: []
+    candidate_indicator_keys: [housing.affordability_ratio]
     expected_blocks: [text, compare-chart]
     success_criteria:
       - "If data are unavailable, says so rather than substituting another housing measure."
       - "If available, explains what the ratio means."
-    known_gap: "The current affordability mapping has not been live-verified in this consolidation."
+    known_gap: "The affordability ratio was withdrawn: the dataset behind it counted jobs, not house prices."
 
   - id: Q24
     question: "What has got noticeably worse in Sunderland in the last few years?"

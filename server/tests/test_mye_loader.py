@@ -145,3 +145,35 @@ async def test_mye_loader_writes_trend_points() -> None:
         ("2023", 197500.0),
         ("2024", 200000.0),
     ]
+
+
+async def test_under_18_adds_up_single_years_of_age() -> None:
+    engine = get_engine()
+    await _seed_environment()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["c_age"] == "101...118"
+        if request.url.params["geography"] != "E06000004":
+            return httpx.Response(200, json={"obs": []})
+        obs = [
+            {
+                "obs_value": {"value": value},
+                "geography": {"geogcode": "E06000004"},
+                "time": {"description": year},
+            }
+            for year, values in {2024: [100] * 18, 2025: [200] * 17 + [None]}.items()
+            for value in values
+        ]
+        return httpx.Response(200, json={"obs": obs})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await OnsMidYearEstimatesLoader(
+            engine,
+            nomis_client=NomisClient(http_client=http),
+            indicator_keys=["population.age_structure.under_18"],
+        ).load()
+
+    async with engine.connect() as conn:
+        rows = (await conn.execute(select(IndicatorValue.period, IndicatorValue.value))).all()
+    # 2025 is missing an age, so a total would be too low.
+    assert [(r.period, float(r.value)) for r in rows] == [("2024", 1800.0)]

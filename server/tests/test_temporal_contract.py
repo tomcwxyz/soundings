@@ -59,3 +59,21 @@ def test_period_window_and_sort_use_structured_time() -> None:
 
 def test_period_window_refuses_unknown_chronology() -> None:
     assert period_in_window("Baseline 2019", "2020", "2024") is False
+
+
+def test_twelve_month_survey_periods_sort_by_date_not_alphabet() -> None:
+    extent = parse_period("Jul 2025-Jun 2026")
+    assert extent.granularity == "range"
+    assert extent.reference_start == date(2025, 7, 1)
+    assert extent.reference_end == date(2026, 6, 30)
+
+    labels = ["Oct 2023-Sep 2024", "Apr 2025-Mar 2026", "Jan 2025-Dec 2025"]
+    assert sorted(labels, key=period_sort_key) == [
+        "Oct 2023-Sep 2024",
+        "Jan 2025-Dec 2025",
+        "Apr 2025-Mar 2026",
+    ]
+
+
+def test_backwards_month_range_is_unknown() -> None:
+    assert parse_period("Jul 2026-Jun 2025").granularity == "unknown"

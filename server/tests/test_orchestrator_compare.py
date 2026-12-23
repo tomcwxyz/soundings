@@ -409,3 +409,67 @@ async def test_no_value_for_place_yields_none_value_and_no_rank() -> None:
     assert cv_by_id["ltla24:E06099999"].value is None
     assert cv_by_id["ltla24:E06099999"].rank is None
     assert cv_by_id["ltla24:E06099999"].percentile is None
+
+
+async def _seed_places_by_year(indicator: str, values: dict[str, dict[str, float]]) -> None:
+    async with get_engine().begin() as conn:
+        for table in (
+            "data.indicator_value",
+            "data.trend_point",
+            "geography.postcode",
+            "geography.place_hierarchy",
+            "geography.place",
+        ):
+            await conn.execute(text(f"DELETE FROM {table}"))  # noqa: S608 — fixed names
+        for code, by_year in values.items():
+            await conn.execute(
+                text(
+                    "INSERT INTO geography.place (id, type, code, name) "
+                    "VALUES ('ltla24:' || :c, 'ltla24', :c, :c)"
+                ),
+                {"c": code},
+            )
+            for year, value in by_year.items():
+                await conn.execute(
+                    text(
+                        "INSERT INTO data.indicator_value (place_id, indicator_key, period, "
+                        "value, source_id, retrieved_at, caveats) VALUES ('ltla24:' || :c, :k, "
+                        ":y, :v, 'test.compare.loader', NOW(), '[]'::jsonb)"
+                    ),
+                    {"c": code, "k": indicator, "y": year, "v": value},
+                )
+
+
+async def test_places_are_ranked_within_one_period() -> None:
+    """One place already has 2025; the others stop at 2024."""
+    indicator = "test.compare.metric"
+    await _seed_source_and_indicator(indicator_key=indicator)
+    await _seed_places_by_year(
+        indicator,
+        {"A": {"2024": 10, "2025": 99}, "B": {"2024": 20}, "C": {"2024": 30}},
+    )
+    registry = AdapterRegistry(get_engine())
+    registry.register("test.compare.loader", lambda eng: _LoaderStubAdapter(eng))
+
+    result = await IndicatorOrchestrator(get_engine(), registry).compare_places(
+        place_ids=["ltla24:A", "ltla24:B"], indicators=[indicator], basis="rank"
+    )
+
+    comparison = result.comparisons[0]
+    assert comparison.period == "2024"
+    assert [(v.value, v.rank) for v in comparison.values] == [(10, 3), (20, 2)]
+
+
+async def test_rate_basis_does_not_divide_a_rate_by_population() -> None:
+    indicator = "test.compare.share"
+    await _seed_source_and_indicator(indicator_key=indicator, unit="proportion")
+    await _seed_places_by_year(indicator, {"A": {"2024": 0.2}, "B": {"2024": 0.4}})
+    registry = AdapterRegistry(get_engine())
+    registry.register("test.compare.loader", lambda eng: _LoaderStubAdapter(eng))
+
+    result = await IndicatorOrchestrator(get_engine(), registry).compare_places(
+        place_ids=["ltla24:A", "ltla24:B"], indicators=[indicator], basis="rate"
+    )
+
+    assert [v.value for v in result.comparisons[0].values] == [0.2, 0.4]
+    assert any("not divided by population" in c for c in result.caveats)

@@ -25,3 +25,8 @@ def test_fsm_entry_carries_dataset_and_indicator_ids() -> None:
     assert fsm.time_period_code == "AY"
     assert fsm.place_type == "ltla24"
     assert fsm.unit == "proportion"
+
+
+def test_percentages_are_scaled_to_the_catalogue_unit() -> None:
+    for m in load_dfe_mapping():
+        assert (m.value_scale == 0.01) == (m.unit == "proportion")

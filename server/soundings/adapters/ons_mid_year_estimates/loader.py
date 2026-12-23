@@ -98,7 +98,7 @@ class OnsMidYearEstimatesLoader(LoaderAdapter):
             **mapping.extra_params,
         )
         obs: list[dict[str, Any]] = payload.get("obs", [])
-        return obs
+        return _sum_by_place_and_period(obs) if mapping.computation == "sum" else obs
 
     async def _upsert_obs(
         self, indicator_key: str, place_type: str, obs: list[dict[str, Any]]
@@ -187,3 +187,21 @@ class OnsMidYearEstimatesLoader(LoaderAdapter):
                 },
             )
             await conn.execute(stmt)
+
+
+def _sum_by_place_and_period(obs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse one row per cell into one total per place and period.
+
+    A total with a missing cell would be too low, so that period is dropped.
+    """
+    groups: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+    for o in obs:
+        key = (o.get("geography", {}).get("geogcode"), o.get("time", {}).get("description"))
+        groups.setdefault(key, []).append(o)
+    out: list[dict[str, Any]] = []
+    for group in groups.values():
+        values = [o.get("obs_value", {}).get("value") for o in group]
+        if any(v is None for v in values):
+            continue
+        out.append({**group[0], "obs_value": {"value": sum(float(v) for v in values)}})
+    return out

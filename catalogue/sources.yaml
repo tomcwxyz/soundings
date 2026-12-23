@@ -142,16 +142,6 @@ sources:
     ttl_hours: 24
     rate_limit: { rps: 2 }
 
-  - id: police_uk
-    label: data.police.uk
-    publisher: Home Office
-    publisher_url: https://data.police.uk/
-    dataset_url: https://data.police.uk/docs/
-    licence: OGL-UK-3.0
-    mode: passthrough
-    ttl_hours: 24
-    rate_limit: { rps: 10 }
-
   - id: oscr
     label: Scottish Charity Register (OSCR)
     publisher: Office of the Scottish Charity Regulator

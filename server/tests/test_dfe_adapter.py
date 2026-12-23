@@ -7,7 +7,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from soundings.adapters.dfe_explore.adapter import DfeExploreAdapter
+from soundings.adapters.dfe_explore.adapter import DfeExploreAdapter, _materialise_points
 from soundings.adapters.dfe_explore.client import DfeExploreClient
 from soundings.adapters.dfe_explore.mapping import DfeMapping
 from soundings.db.engine import get_engine
@@ -228,3 +228,18 @@ def test_dfe_mapping_pydantic_model_round_trips() -> None:
     assert mapping.indicator_key == "education.fsm_eligibility_share"
     assert mapping.filters == {"f1": "o1"}
     assert mapping.caveats == ["test caveat"]
+
+
+def test_percentage_values_become_proportions() -> None:
+    mapping = DfeMapping(
+        indicator_key="education.persistent_absence_share",
+        data_set_id="ds",
+        indicator_id="ind",
+        location_level="LA",
+        place_type="ltla24",
+        unit="proportion",
+        value_scale=0.01,
+    )
+    payload = {"results": [{"timePeriod": {"period": "2024/2025"}, "values": {"ind": "18.7"}}]}
+    points = _materialise_points(payload, mapping)
+    assert points[0]["value"] == pytest.approx(0.187)

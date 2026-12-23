@@ -132,7 +132,7 @@ _ANSWER_BLOCK_ADAPTER: TypeAdapter[Any] = TypeAdapter(AnswerBlock)
 # with that prompt text — it's the code-level backstop for when the model
 # ignores the instruction. Everything else (notably infrastructure.* OSM
 # counts, which are fetched live per place rather than bulk-backfilled across
-# peers, and environment.air_quality.*/crime.*, which have no stored per-area
+# peers, and environment.air_quality.*, which has no stored per-area
 # series) renders as a mostly-null, visually broken map.
 _CHOROPLETH_ELIGIBLE_PREFIXES = (
     "deprivation.",

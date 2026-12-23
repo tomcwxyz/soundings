@@ -202,14 +202,14 @@ food hygiene ratings.
 - [ ] DfE EES KS4 + persistent absence dataset/indicator UUIDs are
       placeholders; only FSM is real. Live test fails-closed nightly until
       they're discovered.
-- [ ] Nomis APS median pay (NM_30_1) + affordability ratio (NM_173_1)
-      field codes haven't been live-discovered — employment / unemployment
-      use the verified NM_17_5 path. When these indicators get exercised,
-      mirror the NM_17_5 discovery (probe `.def.sdmx.json` to find the
-      variable + measure codes).
-- [ ] Police.uk `crime.violence_rate` and `crime.asb_rate` haven't been
-      live-tested individually. Category slugs are stable but a smoke run
-      before the Phase 3 tag would be sensible.
+- [x] Nomis codes — all checked against the live API 2026-12-23. Pay now uses
+      full-time weekly pay, unemployment is 16+, under 18 sums ages 0-17 and
+      density comes from Census 2021 (TS006).
+- [ ] Housing affordability — withdrawn 2026-12-23: NM_173_1 counts jobs. ONS
+      publishes the ratio as a spreadsheet, so it needs its own loader.
+- [ ] Crime rates — withdrawn 2026-12-23: they counted crimes within a mile of
+      a council's centre but divided by its whole population. Bring back from
+      official figures published by council area.
 
 ## Out of Scope
 

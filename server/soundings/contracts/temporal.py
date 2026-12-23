@@ -38,6 +38,13 @@ _MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 _DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _QUARTER = re.compile(r"^(\d{4})-Q([1-4])$", re.IGNORECASE)
 _QUARTER_ALT = re.compile(r"^Q([1-4])\s+(\d{4})$", re.IGNORECASE)
+_MONTH_RANGE = re.compile(r"^([A-Z][a-z]{2}) (\d{4})-([A-Z][a-z]{2}) (\d{4})$")
+_MONTH_ABBREVIATIONS = {
+    name: number
+    for number, name in enumerate(
+        "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), start=1
+    )
+}
 _YEAR_RANGE = re.compile(r"^(\d{4})/(\d{2}|\d{4})$")
 _FINANCIAL_YEAR = re.compile(r"^FY\s*(\d{4})/(\d{2}|\d{4})$", re.IGNORECASE)
 
@@ -67,6 +74,26 @@ def parse_period(label: str) -> TemporalExtent:
             granularity="month",
             reference_start=date(year, month, 1),
             reference_end=date(year, month, end_day),
+        )
+
+    # Rolling survey periods, e.g. "Jul 2025-Jun 2026".
+    if match := _MONTH_RANGE.fullmatch(value):
+        start_month = _MONTH_ABBREVIATIONS.get(match[1])
+        end_month = _MONTH_ABBREVIATIONS.get(match[3])
+        start_year, end_year = int(match[2]), int(match[4])
+        if (
+            start_month is None
+            or end_month is None
+            or not _valid_year(start_year)
+            or not _valid_year(end_year)
+            or (start_year, start_month) > (end_year, end_month)
+        ):
+            return _unknown(value)
+        return TemporalExtent(
+            label=value,
+            granularity="range",
+            reference_start=date(start_year, start_month, 1),
+            reference_end=date(end_year, end_month, calendar.monthrange(end_year, end_month)[1]),
         )
 
     if match := _YEAR.fullmatch(value):

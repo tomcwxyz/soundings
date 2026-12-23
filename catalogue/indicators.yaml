@@ -107,15 +107,6 @@ sources:
     licence: "OGL-UK-3.0"
     refresh_cadence: "quarterly to annual"
 
-  police_uk:
-    label: "data.police.uk"
-    publisher: "Home Office / police forces"
-    publisher_url: "https://www.police.uk/"
-    dataset_url: "https://data.police.uk/docs/"
-    licence: "OGL-UK-3.0"
-    refresh_cadence: "monthly"
-    notes: "Crime data published at street level. Soundings aggregates to LTLA / LSOA21."
-
   charity_commission:
     label: "Charity Commission for England and Wales register"
     publisher: "Charity Commission for England and Wales"
@@ -224,12 +215,14 @@ indicators:
 
   - key: population.density
     label: "Population density"
-    description: "Resident population per square kilometre."
+    description: "Usual residents per square kilometre, from Census 2021."
     unit: "people per km²"
     higher_is: null
-    source_id: "ons.mid_year_estimates"
-    available_at: ["lsoa21", "msoa21", "ward24", "ltla24", "utla24", "region", "country"]
-    refresh_cadence: "annual"
+    source_id: "ons.census2021"
+    available_at: ["ltla24", "utla24", "region", "country"]
+    refresh_cadence: "decennial"
+    caveats:
+      - "Census 2021 covers England and Wales only."
     related_keys:
       - "population.total"
 
@@ -485,8 +478,8 @@ indicators:
     refresh_cadence: "annual"
 
   - key: health.long_term_conditions_share
-    label: "Adults with limiting long-term illness or disability"
-    description: "Proportion of adults reporting a long-term illness or disability that limits day-to-day activities."
+    label: "People with a limiting long-term illness or disability"
+    description: "Proportion of residents of all ages whose day-to-day activities are limited by a long-term illness or disability (disabled under the Equality Act, Census 2021)."
     unit: "proportion"
     higher_is: "worse"
     source_id: "ons.census2021"
@@ -555,17 +548,6 @@ indicators:
   # Housing
   # ---------------------------------------------------------------------------
 
-  - key: housing.affordability_ratio
-    label: "Housing affordability ratio (workplace-based)"
-    description: "Ratio of median house price to median gross workplace-based annual earnings."
-    unit: "ratio"
-    higher_is: "worse"
-    source_id: "ons.aps"
-    available_at: ["ltla24", "utla24", "region", "country"]
-    refresh_cadence: "annual"
-    caveats:
-      - "ONS publishes paired with the residence-based ratio; both are useful in different contexts."
-
   - key: housing.statutory_homelessness_rate
     label: "Statutory homelessness — owed a duty"
     description: "Households assessed as owed a homelessness prevention or relief duty, per 1,000 households."
@@ -601,39 +583,6 @@ indicators:
     source_id: "ons.census2021"
     available_at: ["lsoa21", "msoa21", "ward24", "ltla24", "utla24", "region", "country"]
     refresh_cadence: "decennial"
-
-  # ---------------------------------------------------------------------------
-  # Crime and safety
-  # ---------------------------------------------------------------------------
-
-  - key: crime.recorded_crime_rate
-    label: "All recorded crime rate"
-    description: "Recorded crime offences per 1,000 population in the rolling 12 months."
-    unit: "per 1,000 population"
-    higher_is: "worse"
-    source_id: "police_uk"
-    available_at: ["ltla24", "utla24", "region"]
-    refresh_cadence: "monthly"
-    caveats:
-      - "Recorded crime reflects what is reported and recorded; not the same as victimisation rates."
-
-  - key: crime.violence_rate
-    label: "Violence and sexual offences rate"
-    description: "Violence and sexual offences per 1,000 population in the rolling 12 months."
-    unit: "per 1,000 population"
-    higher_is: "worse"
-    source_id: "police_uk"
-    available_at: ["ltla24", "utla24", "region"]
-    refresh_cadence: "monthly"
-
-  - key: crime.asb_rate
-    label: "Anti-social behaviour incident rate"
-    description: "ASB incidents recorded per 1,000 population in the rolling 12 months."
-    unit: "per 1,000 population"
-    higher_is: "worse"
-    source_id: "police_uk"
-    available_at: ["ltla24", "utla24", "region"]
-    refresh_cadence: "monthly"
 
   # ---------------------------------------------------------------------------
   # Civil society context
