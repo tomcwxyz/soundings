@@ -49,11 +49,12 @@ from soundings.http.ask import router as ask_router
 from soundings.http.capture import router as capture_router
 from soundings.http.catalogue import router as catalogue_router
 from soundings.http.contribute import router as contribute_router
-from soundings.http.corpus import router as corpus_router
 from soundings.http.errors import install_error_envelope
 from soundings.http.health import router as health_router
 from soundings.http.observations import router as observations_router
 from soundings.http.place_geometry import router as place_geometry_router
+from soundings.http.question_bank import legacy_router as legacy_corpus_router
+from soundings.http.question_bank import router as question_bank_router
 from soundings.http.session import SessionMiddleware
 from soundings.http.sources import router as sources_router
 from soundings.http.tools import router as tools_router
@@ -171,7 +172,7 @@ app.add_middleware(
     # Cookies (session + consent + sector) must round-trip on UI ↔ API
     # calls. allow_origins stays locked to SOUNDINGS_UI_ORIGIN.
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 app.include_router(health_router)
@@ -180,7 +181,8 @@ app.include_router(ask_router)
 app.include_router(sources_router)
 app.include_router(catalogue_router)
 app.include_router(capture_router)
-app.include_router(corpus_router)
+app.include_router(question_bank_router)
+app.include_router(legacy_corpus_router)
 app.include_router(place_geometry_router)
 app.include_router(contribute_router)
 app.include_router(observations_router)
