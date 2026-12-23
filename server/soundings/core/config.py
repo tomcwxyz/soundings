@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     env: str = "dev"
     ui_origin: str = "http://localhost:8088"
     anthropic_api_key: str = ""
+    # Signs contributor sign-in cookies. Empty means a temporary per-process secret.
+    contributor_cookie_secret: str = ""
     ask_model: str = "claude-sonnet-5"
     # ONS NSPL bulk ZIP (stable ArcGIS item /data URL; redirects to a signed
     # S3 link). Pinned to the current quarterly release — bump the item ID when

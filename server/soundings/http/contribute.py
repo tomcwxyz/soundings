@@ -16,10 +16,11 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from soundings.contribute.auth import COOKIE_TTL_SECONDS
+
 router = APIRouter(prefix="/v1/contribute", tags=["contribute"])
 
 COOKIE_NAME = "soundings_contrib_session"
-COOKIE_MAX_AGE = 86400  # 24 hours
 
 
 class RequestLinkInput(BaseModel):
@@ -139,7 +140,7 @@ async def verify_link(
     response.set_cookie(
         COOKIE_NAME,
         signed,
-        max_age=COOKIE_MAX_AGE,
+        max_age=COOKIE_TTL_SECONDS,
         samesite="strict",
         path="/",
         httponly=True,

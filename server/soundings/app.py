@@ -130,7 +130,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine,
         threshold=sanitisation_config.asker_purpose.rate_limit.full_consent_per_session_per_hour,
     )
-    app.state.magic_link_service = MagicLinkService(engine, StubEmailSender())
+    app.state.magic_link_service = MagicLinkService(
+        engine,
+        StubEmailSender(),
+        cookie_secret=get_settings().contributor_cookie_secret,
+    )
 
     # Full six-rule pipeline assembled by build_default_pipeline. Loads
     # LSOA/MSOA names from geography.place and spaCy en_core_web_sm.

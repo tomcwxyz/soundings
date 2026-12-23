@@ -26,6 +26,40 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 log = logging.getLogger(__name__)
 
+# The contributor cookie lasts a day. The expiry is part of the signed payload,
+# so the server enforces it rather than trusting the browser's Max-Age.
+COOKIE_TTL_SECONDS = 86400
+
+MIN_COOKIE_SECRET_CHARS = 32
+# Published in this repository's history, so it must never be accepted.
+_PUBLIC_COOKIE_SECRETS = frozenset({"soundings-dev-cookie-secret-change-me"})
+
+
+def _now() -> datetime:
+    return datetime.now(tz=UTC)
+
+
+def _resolve_cookie_secret(configured: str | None) -> str:
+    """Use the configured secret, or a random one that lasts for this process.
+
+    There is deliberately no built-in default: this repository is public, so a
+    default would let anyone sign in as any organisation. The cost of leaving it
+    unset is that contributors must sign in again after a restart.
+    """
+    if not configured:
+        log.warning(
+            "SOUNDINGS_CONTRIBUTOR_COOKIE_SECRET is not set; using a temporary secret. "
+            "Contributor sign-ins will not survive a restart."
+        )
+        return secrets.token_urlsafe(48)
+    if configured in _PUBLIC_COOKIE_SECRETS or len(configured) < MIN_COOKIE_SECRET_CHARS:
+        raise ValueError(
+            "SOUNDINGS_CONTRIBUTOR_COOKIE_SECRET must be a private random value of at least "
+            f"{MIN_COOKIE_SECRET_CHARS} characters"
+        )
+    return configured
+
+
 # Token lifetime: a magic link is only valid for 15 minutes after issue.
 TOKEN_TTL_MINUTES = 15
 
@@ -65,11 +99,11 @@ class MagicLinkService:
         engine: AsyncEngine,
         email_sender: EmailSender,
         *,
-        cookie_secret: str = "soundings-dev-cookie-secret-change-me",  # noqa: S107
+        cookie_secret: str | None = None,
     ) -> None:
         self._engine = engine
         self._sender = email_sender
-        self._cookie_secret = cookie_secret
+        self._cookie_secret = _resolve_cookie_secret(cookie_secret)
 
     # ------------------------------------------------------------------ #
     # public API
@@ -135,29 +169,32 @@ class MagicLinkService:
     # cookie signing / verification
     # ------------------------------------------------------------------ #
 
-    def sign_cookie_value(self, organisation_id: str) -> str:
-        """Produce a signed cookie payload ``<org_id>.<hmac>``."""
-        sig = hmac.new(
+    def _signature(self, payload: str) -> str:
+        return hmac.new(
             self._cookie_secret.encode("utf-8"),
-            organisation_id.encode("utf-8"),
+            payload.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
-        return f"{organisation_id}.{sig}"
+
+    def sign_cookie_value(self, organisation_id: str) -> str:
+        """Produce a signed cookie payload ``<org_id>.<expiry>.<hmac>``."""
+        expires_at = int(_now().timestamp()) + COOKIE_TTL_SECONDS
+        payload = f"{organisation_id}.{expires_at}"
+        return f"{payload}.{self._signature(payload)}"
 
     def verify_cookie_value(self, value: str) -> str | None:
         """Verify a signed cookie payload and return the organisation_id, or
-        ``None`` if the signature is invalid."""
-        if "." not in value:
+        ``None`` if it is malformed, tampered with, or expired."""
+        payload, separator, sig = value.rpartition(".")
+        # Compare as bytes: compare_digest raises on non-ASCII strings.
+        if not separator or not hmac.compare_digest(
+            sig.encode("utf-8"), self._signature(payload).encode("utf-8")
+        ):
             return None
-        organisation_id, sig = value.rsplit(".", 1)
-        expected = hmac.new(
-            self._cookie_secret.encode("utf-8"),
-            organisation_id.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        if hmac.compare_digest(sig, expected):
-            return organisation_id
-        return None
+        organisation_id, separator, expires_at = payload.rpartition(".")
+        if not separator or int(expires_at) <= _now().timestamp():
+            return None
+        return organisation_id
 
     # Expose the hasher for tests that need to compute a hash directly.
     _hash = staticmethod(_hash_token)
