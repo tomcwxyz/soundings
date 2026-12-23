@@ -1,4 +1,4 @@
-      import { streamAsk } from "../lib/answer_stream";
+      import { errorText, streamAsk } from "../lib/answer_stream";
       import { rememberQuestion } from "../lib/ask_history";
       import { renderMarkdown } from "../lib/markdown";
       import type { ComparePlacesResponse } from "../lib/types";
@@ -1355,12 +1355,12 @@
           footer.appendChild(sec);
         }
 
-        function renderError(message: string) {
+        function renderError(event: { message: string; code?: string }) {
           surface.innerHTML = "";
           const div = document.createElement("div");
           div.className = "answer-error";
           const p = document.createElement("p");
-          p.textContent = "Sorry — something went wrong: " + message;
+          p.textContent = errorText(event);
           div.appendChild(p);
           const retry = document.createElement("a");
           retry.href = window.location.pathname + window.location.search;
@@ -1407,6 +1407,7 @@
           input.placeholder = "Ask a follow-up…";
           input.autocomplete = "off";
           input.required = true;
+          input.maxLength = 1000;
           const btn = document.createElement("button");
           btn.type = "submit";
           btn.className = "follow-up-submit";
@@ -1450,10 +1451,10 @@
           // top-level renderer functions. Function declarations are immutable
           // bindings in TypeScript, and swapping them also made concurrent
           // rendering state unnecessarily fragile.
-          function renderFollowUpError(message: string) {
+          function renderFollowUpError(event: { message: string; code?: string }) {
             const div = document.createElement("div");
             div.className = "answer-error";
-            div.textContent = "Sorry — something went wrong: " + message;
+            div.textContent = errorText(event);
             aEl.appendChild(div);
           }
 
@@ -1481,13 +1482,13 @@
                 renderFollowUpForm();
                 break;
               case "error":
-                renderFollowUpError(event.message);
+                renderFollowUpError(event);
                 isStreaming = false;
                 renderFollowUpForm();
                 break;
             }
           }).catch((err) => {
-            renderFollowUpError(err instanceof Error ? err.message : String(err));
+            renderFollowUpError({ message: err instanceof Error ? err.message : String(err) });
             isStreaming = false;
             renderFollowUpForm();
           });
@@ -1521,11 +1522,11 @@
               renderFollowUpForm();
               break;
             case "error":
-              renderError(event.message);
+              renderError(event);
               break;
           }
         }).catch((err) => {
-          renderError(err instanceof Error ? err.message : String(err));
+          renderError({ message: err instanceof Error ? err.message : String(err) });
         });
         isStreaming = true;
       }

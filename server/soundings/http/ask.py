@@ -9,9 +9,10 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from soundings.ask.dispatcher import ToolDispatcher
+from soundings.ask.limits import visitor_address
 from soundings.ask.orchestrator import REQUEST_TIMEOUT_SECONDS, AskOrchestrator
 from soundings.ask.prompts import SystemPromptBuilder
 from soundings.core.config import get_settings
@@ -28,8 +29,12 @@ router = APIRouter(prefix="/v1")
 SSE_WATCHDOG_SECONDS = REQUEST_TIMEOUT_SECONDS + 10.0
 
 
+# Also set on the question boxes in the UI.
+MAX_QUESTION_LENGTH = 1000
+
+
 class AskInput(BaseModel):
-    query: str
+    query: str = Field(max_length=MAX_QUESTION_LENGTH)
     place_id: str | None = None
     conversation_id: str | None = None
 
@@ -96,6 +101,8 @@ async def ask(input: AskInput, request: Request) -> StreamingResponse:
         api_key=settings.anthropic_api_key,
         model=settings.ask_model,
         answer_cache=answer_cache,
+        limits=request.app.state.ask_limits,
+        visitor=visitor_address(request, settings.client_ip_header),
     )
 
     async def event_stream() -> Any:

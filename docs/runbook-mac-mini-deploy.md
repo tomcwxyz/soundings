@@ -47,6 +47,10 @@ Restart cloudflared (process manager command depends on how it's installed
 on this Mac mini — `sudo launchctl kickstart -k system/com.cloudflare.cloudflared`
 or equivalent).
 
+In `.env`, set `SOUNDINGS_CLIENT_IP_HEADER=CF-Connecting-IP` and restart the
+server. Without it, every visitor looks the same and Ask's per-visitor limits
+don't apply (the daily budget still does).
+
 Verify externally:
 
 ```bash

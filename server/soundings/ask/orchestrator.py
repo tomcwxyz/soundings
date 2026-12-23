@@ -27,6 +27,7 @@ from anthropic.types import ThinkingConfigAdaptiveParam
 
 from soundings.ask.dispatcher import ToolDispatcher
 from soundings.ask.grants_guidance import GRANTS_GUIDANCE
+from soundings.ask.limits import AskLimitError, AskLimits, turn_cost_usd
 from soundings.ask.prompts import SystemPromptBuilder
 from soundings.cache.answer_cache import AnswerCacheStore
 
@@ -69,6 +70,8 @@ class AskOrchestrator:
         model: str,
         max_iterations: int = MAX_ITERATIONS,
         answer_cache: AnswerCacheStore | None = None,
+        limits: AskLimits | None = None,
+        visitor: str | None = None,
     ) -> None:
         self._dispatcher = dispatcher
         self._prompt_builder = prompt_builder
@@ -76,6 +79,9 @@ class AskOrchestrator:
         self._model = model
         self._max_iterations = max_iterations
         self._answer_cache = answer_cache
+        self._limits = limits
+        self._visitor = visitor
+        self._model_turns: set[asyncio.Task[Any]] = set()
 
     async def run(
         self,
@@ -125,7 +131,32 @@ class AskOrchestrator:
             if cached is not None:
                 logger.info("Answer cache legacy entry ignored")
 
-        # ── Cache miss — run the Claude loop ─────────────────────────
+        # ── Cache miss — this will cost money, so check the limits ───
+        if self._limits is None:
+            return await self._run_model(query, callback, prior_messages)
+        try:
+            await self._limits.start(self._visitor)
+        except AskLimitError as e:
+            await _emit(callback, {"type": "error", "code": e.code, "message": str(e)})
+            return None
+        except Exception:
+            logger.exception("Could not check Ask limits")
+            await _emit(
+                callback,
+                {"type": "error", "message": "Ask isn't available right now. Please try later."},
+            )
+            return None
+        try:
+            return await self._run_model(query, callback, prior_messages)
+        finally:
+            self._limits.finish()
+
+    async def _run_model(
+        self,
+        query: str,
+        callback: SSECallback,
+        prior_messages: list[dict[str, Any]] | None,
+    ) -> list[dict[str, Any]] | None:
         client = get_anthropic_client(self._api_key)
         system_prompt = self._prompt_builder.build() + "\n\n" + GRANTS_GUIDANCE
         tool_specs = self._dispatcher.tool_specs()
@@ -190,6 +221,24 @@ class AskOrchestrator:
             await _emit(callback, {"type": "error", "message": str(e)})
             return None
 
+    async def _model_turn(self, create: Callable[[], Any]) -> Any:
+        """Call the model and record the cost, even if we stop waiting for it.
+
+        A request already sent is billed whether or not the answer timed out.
+        """
+
+        async def call() -> Any:
+            response = await asyncio.to_thread(create)
+            if self._limits is not None:
+                usage = getattr(response, "usage", None)
+                await self._limits.record(turn_cost_usd(self._model, usage))
+            return response
+
+        task = asyncio.create_task(call())
+        self._model_turns.add(task)
+        task.add_done_callback(self._model_turns.discard)
+        return await asyncio.shield(task)
+
     async def _loop(
         self,
         client: Anthropic,
@@ -215,7 +264,7 @@ class AskOrchestrator:
             # stream and rendering `asyncio.timeout` (in run()) ineffective.
             # Run it in a worker thread so the loop stays responsive.
             model_started = time.perf_counter()
-            response = await asyncio.to_thread(
+            response = await self._model_turn(
                 lambda: client.messages.create(
                     model=self._model,
                     max_tokens=MAX_TOKENS_OUTPUT,

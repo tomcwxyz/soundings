@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSSEStream, type AskEvent } from "../src/lib/answer_stream";
+import { errorText, parseSSEStream, type AskEvent } from "../src/lib/answer_stream";
 
 describe("parseSSEStream", () => {
   it("parses a status event", () => {
@@ -76,5 +76,24 @@ describe("parseSSEStream", () => {
     ].join("\n");
     const events = parseSSEStream(raw);
     expect(events).toEqual([{ type: "done" }]);
+  });
+});
+
+describe("Ask limits", () => {
+  it("shows the server's own message instead of a fault", () => {
+    const [event] = parseSSEStream(
+      'data: {"type":"error","code":"visitor_limit","message":"Try again in 20 minutes."}\n\n',
+    );
+    expect(event).toEqual({
+      type: "error",
+      code: "visitor_limit",
+      message: "Try again in 20 minutes.",
+    });
+    expect(errorText(event as { message: string; code?: string })).toBe(
+      "Try again in 20 minutes.",
+    );
+    expect(errorText({ message: "boom" })).toBe(
+      "Sorry — something went wrong: boom",
+    );
   });
 });
