@@ -6,6 +6,10 @@ A row is publishable when:
     AND review_status = 'cleared'              -- not pending, flagged, released
     AND timestamp < :period_end                -- typically start of the month
 
+`session_id` is never published: it would link one person's questions together.
+Tool inputs are filtered again here, so a row written under older capture rules
+cannot carry free text into a release.
+
 Result ordering is deterministic (`timestamp` ASC then `id`) so two
 runs over the same DB produce byte-identical archives.
 """
@@ -18,12 +22,13 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from soundings.capture.tool_inputs import structured_tool_inputs
+
 
 @dataclass(frozen=True)
 class PublishableRecord:
     id: UUID
     timestamp: datetime
-    session_id: UUID
     consent_version: str
     capture_level: str
     tool_called: str
@@ -45,7 +50,7 @@ async def select_publishable(engine: AsyncEngine, period_end: datetime) -> list[
         rows = (
             await conn.execute(
                 text(
-                    "SELECT id, timestamp, session_id, consent_version, "
+                    "SELECT id, timestamp, consent_version, "
                     "capture_level, tool_called, tool_inputs_redacted, "
                     "geography_referenced, indicators_returned, sources_used, "
                     "result_status, error_class, asker_sector, asker_purpose, "
@@ -65,11 +70,10 @@ async def select_publishable(engine: AsyncEngine, period_end: datetime) -> list[
         PublishableRecord(
             id=row.id,
             timestamp=row.timestamp,
-            session_id=row.session_id,
             consent_version=row.consent_version,
             capture_level=row.capture_level,
             tool_called=row.tool_called,
-            tool_inputs_redacted=row.tool_inputs_redacted,
+            tool_inputs_redacted=structured_tool_inputs(row.tool_inputs_redacted),
             geography_referenced=row.geography_referenced,
             indicators_returned=list(row.indicators_returned or []),
             sources_used=list(row.sources_used or []),

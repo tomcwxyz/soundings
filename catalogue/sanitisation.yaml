@@ -3,7 +3,9 @@
 # runtime. Bumping `version` is the signal to re-run the sanitiser on
 # historical raw_record rows (see `soundings.capture.replay` — Task 19).
 
-version: "v1"
+# v2: free-text tool inputs and session ids are never stored or published;
+#     small organisation names are redacted.
+version: "v2"
 
 small_org:
   # Charities reporting income under this threshold are treated as

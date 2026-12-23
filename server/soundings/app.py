@@ -137,9 +137,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
 
     # Full six-rule pipeline assembled by build_default_pipeline. Loads
-    # LSOA/MSOA names from geography.place and spaCy en_core_web_sm.
-    # data.organisation is empty in Phase 3; Phase 4 (Charity Commission)
-    # populates it so StripSmallOrgNames starts catching real names.
+    # LSOA/MSOA names, small-organisation names and spaCy en_core_web_sm.
+    # Names are read once, so newly loaded ones apply after a restart.
     pipeline = await build_default_pipeline(engine, sanitisation_config)
     app.state.sanitiser_worker = SanitiserWorker(
         engine, pipeline, sanitisation_config, alert=send_alert

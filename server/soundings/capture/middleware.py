@@ -33,6 +33,7 @@ from uuid import UUID
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from soundings.capture.context import CaptureContext
+from soundings.capture.tool_inputs import structured_tool_inputs
 from soundings.http.session import (
     cookies_from_asgi_scope,
     session_state_from_cookies,
@@ -320,7 +321,8 @@ class CaptureMiddleware:
             consent_level=effective_consent,
             consent_version=session.consent_version,
             tool_called=_extract_tool_name(scope["path"]),
-            tool_inputs=tool_inputs,
+            # The question itself is only ever kept in natural_language_question.
+            tool_inputs=structured_tool_inputs(tool_inputs),
             natural_language_question=nl_question,
             asker_sector=session.asker_sector,
             asker_purpose=None,

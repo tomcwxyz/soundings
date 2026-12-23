@@ -5,6 +5,7 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
+from soundings.capture.sanitisation.config import load_sanitisation_config
 from soundings.publication.cli import PublishSummary, publish
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,16 @@ def current_manifest_period(output_dir: Path) -> str | None:
     return period
 
 
+def published_under_older_rules(output_dir: Path) -> bool:
+    """True when the current snapshot was made with different sanitisation rules."""
+    try:
+        payload = json.loads((output_dir / "manifest.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        return False
+    version = payload.get("sanitisation_rules_version")
+    return version is not None and version != load_sanitisation_config().version
+
+
 async def publish_previous_month_if_due(
     *,
     output_dir: Path = DEFAULT_CORPUS_DIR,
@@ -61,7 +72,9 @@ async def publish_previous_month_if_due(
 
     This is safe to call on every loader startup. If the current manifest is
     already for the previous calendar month (or a later manually-published
-    period), no files are rewritten.
+    period), no files are rewritten, unless the sanitisation rules have changed
+    since: then the current snapshot is regenerated so that a privacy fix reaches
+    the published files straight away.
     """
     effective_now = now or datetime.now(tz=UTC)
     target_period = previous_month_period(effective_now)
@@ -69,7 +82,11 @@ async def publish_previous_month_if_due(
 
     # YYYY-MM sorts chronologically, so a manually published newer period must
     # not be replaced by an older startup catch-up.
-    if published_period is not None and published_period >= target_period:
+    already_current = published_period is not None and published_period >= target_period
+    if already_current and published_under_older_rules(output_dir):
+        assert published_period is not None  # implied by already_current
+        target_period = published_period
+    elif already_current:
         logger.info(
             "corpus publication already current: published=%s target=%s",
             published_period,

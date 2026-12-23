@@ -30,6 +30,7 @@ from soundings.capture.sanitisation.pipeline import (
     PipelineOutcome,
     SanitisationPipeline,
 )
+from soundings.capture.tool_inputs import structured_tool_inputs
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ class SanitiserWorker:
                 {
                     "id": record_id,
                     "nlq": payload.get("natural_language_question"),
-                    "tool_inputs": json.dumps(payload.get("tool_inputs") or {}),
+                    "tool_inputs": json.dumps(structured_tool_inputs(payload.get("tool_inputs"))),
                     "geo": json.dumps(payload.get("geography_referenced") or []),
                     "sector": payload.get("asker_sector"),
                     "purpose": payload.get("asker_purpose"),

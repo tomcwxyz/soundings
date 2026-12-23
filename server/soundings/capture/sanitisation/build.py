@@ -2,7 +2,7 @@
 
 Loads:
 - LSOA/MSOA names from `geography.place` for StripFineGeographyInFreeText
-- Small-org names from `data.organisation` (Phase 4 will populate)
+- Small-org names from `data.organisation`
 - Loads spaCy `en_core_web_sm` via StripPersonalNamesViaNER constructor
 
 Lives in `app.py`'s lifespan so the production server gets the full
@@ -38,13 +38,27 @@ async def _load_fine_place_names(engine: AsyncEngine) -> list[str]:
 
 
 async def _load_small_org_names(engine: AsyncEngine, threshold_gbp: int) -> list[str]:
-    """Phase 4 populates data.organisation with income data; until then the
-    table is empty (or lacks income info) and this returns an empty list."""
-    # data.organisation doesn't carry an income column yet — Phase 4 adds
-    # one alongside the Charity Commission seeder. For Phase 3 we
-    # gracefully return [] so the rule is a no-op in production.
-    del engine, threshold_gbp
-    return []
+    """Names of organisations whose income is under the threshold or unknown.
+
+    Unknown counts as small: over-redacting costs little and exposing a tiny
+    organisation costs more. Names shared with a council, region or country are
+    left out, or an organisation registered as "Leeds" would hide the city.
+    """
+    async with engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT DISTINCT o.name FROM data.organisation o "
+                    "WHERE COALESCE((o.raw->>'latest_income')::numeric, 0) < :threshold "
+                    "AND NOT EXISTS ("
+                    "  SELECT 1 FROM geography.place p "
+                    "  WHERE lower(p.name) = lower(o.name) "
+                    "  AND p.type NOT IN ('lsoa21', 'msoa21'))"
+                ),
+                {"threshold": threshold_gbp},
+            )
+        ).all()
+    return [row.name for row in rows]
 
 
 async def build_default_pipeline(

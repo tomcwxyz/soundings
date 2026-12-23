@@ -25,10 +25,12 @@ from soundings.capture.sanitisation.protocol import SanitisationResult
 
 FREE_TEXT_FIELDS = ("natural_language_question", "asker_purpose")
 
+# Scottish data zones are S01xxxxxx (S02 for intermediate zones) and Northern
+# Irish data zones N2xxxxxxx.
 # England LSOAs are E0xxxxxxx, Welsh W0xxxxxxx. MSOA codes share the same
 # E02 / W02 prefix shape but the design's redaction floor is LSOA-level,
 # so the pattern catches both — over-redaction is acceptable, under is not.
-_FINE_AREA_CODE = re.compile(r"\b[EW]0\d{7}\b")
+_FINE_AREA_CODE = re.compile(r"\b(?:[EW]0\d{7}|S0[12]\d{6}|N2\d{7})\b")
 
 
 class StripFineGeographyInFreeText:

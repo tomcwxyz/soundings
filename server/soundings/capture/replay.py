@@ -85,27 +85,16 @@ def _parse_since(arg: str | None) -> datetime | None:
 
 async def _cli_main(args: argparse.Namespace) -> int:
     # Local imports to keep the module importable without a running app.
+    from soundings.capture.sanitisation.build import build_default_pipeline
     from soundings.capture.sanitisation.config import load_sanitisation_config
-    from soundings.capture.sanitisation.direct_identifiers import (
-        StripDirectIdentifiers,
-    )
-    from soundings.capture.sanitisation.normalise import (
-        NormaliseAskerPurpose,
-        ValidateConsentLevel,
-    )
-    from soundings.capture.sanitisation.pipeline import SanitisationPipeline
     from soundings.capture.sanitiser_worker import SanitiserWorker
     from soundings.db.engine import get_engine
 
     engine = get_engine()
     config = load_sanitisation_config()
-    pipeline = SanitisationPipeline(
-        rules=[
-            StripDirectIdentifiers(),
-            NormaliseAskerPurpose(),
-            ValidateConsentLevel(),
-        ]
-    )
+    # Must be the full rule set the server uses: anything less would clear records
+    # for publication without redacting names and places.
+    pipeline = await build_default_pipeline(engine, config)
     worker = SanitiserWorker(engine, pipeline, config)
 
     count = await replay_pending(

@@ -22,7 +22,6 @@ def _make_record(
     return PublishableRecord(
         id=uuid.uuid4(),
         timestamp=datetime(2026, 5, 1, tzinfo=UTC),
-        session_id=uuid.uuid4(),
         consent_version="v1.0",
         capture_level="minimal",
         tool_called="get_indicators",
@@ -60,7 +59,6 @@ def test_csv_column_order_is_stable() -> None:
     assert CSV_COLUMN_ORDER == (
         "id",
         "timestamp",
-        "session_id",
         "consent_version",
         "capture_level",
         "tool_called",

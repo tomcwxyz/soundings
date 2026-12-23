@@ -132,4 +132,4 @@ async def test_phase_2_e2e_capture_sanitisation_publication(tmp_path: Path) -> N
 
     manifest = json.loads(summary.manifest_path.read_text())
     assert len(manifest["files"]) == 2
-    assert manifest["sanitisation_rules_version"] == "v1"
+    assert manifest["sanitisation_rules_version"] == "v2"

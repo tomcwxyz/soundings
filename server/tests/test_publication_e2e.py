@@ -69,7 +69,7 @@ async def test_publication_e2e_artefacts_match_manifest(tmp_path: Path) -> None:
 
     # Catalogue version is a sha256 hex (64 chars) or the "unknown" fallback.
     assert manifest["catalogue_version"] in {"unknown"} or len(manifest["catalogue_version"]) == 64
-    assert manifest["sanitisation_rules_version"] == "v1"
+    assert manifest["sanitisation_rules_version"] == "v2"
 
     # CSV has the indicator we seeded.
     with gzip.open(summary.csv_path, "rt", encoding="utf-8") as fh:
