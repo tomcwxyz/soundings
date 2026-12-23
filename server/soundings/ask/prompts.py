@@ -82,7 +82,7 @@ small neighbourhoods of ~1,500 people) and msoa21 (Middle Layer Super
 Output Area). Ward-level (ward24) data is available for a subset of
 indicators (Census population, health, education, housing). When a user says
 "neighbourhood", "local area", or "small area", they likely mean LSOA
-level — use find_place and prefer lsoa21 matches when the question is
+level — call find_place with geography_types ["lsoa21"] when the question is
 about neighbourhood-scale analysis. Check the indicator available_at before
 calling get_indicators at a non-LTLA level — if it is not available, say so.
 

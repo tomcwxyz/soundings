@@ -72,6 +72,10 @@ export interface PlaceMatch {
   type: string;
   parent_ids: string[];
   confidence: number;
+  /** The council, region or country it is in. */
+  within?: string | null;
+  /** Set when this isn't exactly what was typed, e.g. the council a town is in. */
+  note?: string | null;
 }
 
 export interface FindPlaceResponse {

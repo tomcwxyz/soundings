@@ -7,12 +7,8 @@
 // The API base is read from the `data-api-base` attribute on the page root.
 
 import { errorDetail } from "../lib/contribute";
-
-interface PlaceMatch {
-  id: string;
-  name: string;
-  type: string;
-}
+import { placeKind } from "../lib/place";
+import type { PlaceMatch } from "../lib/types";
 
 interface OrgMatch {
   id: string;
@@ -117,7 +113,8 @@ if (root) {
       for (const m of matches) {
         const item = document.createElement("li");
         item.className = "autocomplete-item";
-        item.textContent = `${m.name} (${m.type})`;
+        item.textContent = `${m.name} (${placeKind(m)})`;
+        if (m.note) item.textContent += `. ${m.note}`;
         item.addEventListener("click", () => {
           hiddenEl.value = m.id;
           inputEl.value = m.name;

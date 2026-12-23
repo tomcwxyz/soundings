@@ -4,6 +4,7 @@ import AskBox from "../components/AskBox.astro";
 import QuestionList from "../components/QuestionList.astro";
 import { findPlace, getRankedQuestions } from "../lib/api";
 import { readConsentFromCookieString } from "../lib/consent";
+import { placeKind } from "../lib/place";
 import type { PlaceMatch } from "../lib/types";
 
 const url = new URL(Astro.request.url);
@@ -272,11 +273,9 @@ const topQuestions = query
               <li>
                 <a href={`/place/${encodeURIComponent(m.id)}`}>
                   <strong>{m.name}</strong>
-                  <span class="match-type"> · {m.type}</span>
+                  <span class="match-type"> · {placeKind(m)}</span>
                 </a>
-                {m.parent_ids && m.parent_ids.length > 0 && (
-                  <span class="parents"> in {m.parent_ids.join(" → ")}</span>
-                )}
+                {m.note && <span class="match-note">{m.note}</span>}
               </li>
             ))}
           </ul>
@@ -521,10 +520,10 @@ const topQuestions = query
       color: var(--color-muted);
       font-variant: small-caps;
     }
-    .parents {
+    .match-note {
+      display: block;
       color: var(--color-muted);
       font-size: var(--font-size-sm);
-      margin-left: var(--space-sm);
     }
     .no-match,
     .error {
