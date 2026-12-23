@@ -13,7 +13,10 @@ requests the API goes on to reject are captured too.
 import re
 from typing import Any
 
-_PLACE = re.compile(r"[a-z0-9_]{1,24}:[A-Za-z0-9_]{1,20}")
+# Neighbourhood ids are left out: a postcode resolves to one, and next to a
+# question it can point to somebody's home.
+FINE_PLACE_TYPES = frozenset({"lsoa21", "msoa21", "dz11", "dz22", "iz22"})
+_PLACE = re.compile(r"(?!(?:lsoa|msoa|oa|dz|iz)\d*:)[a-z0-9_]{1,24}:[A-Za-z0-9_]{1,20}")
 _INDICATOR = re.compile(r"[a-z0-9_]{1,64}(?:\.[a-z0-9_]{1,64}){1,4}")
 _OPTION = re.compile(r"[a-z0-9_]{1,32}")
 # "2024", "2024-03-01", "2019/20", "Oct 2023-Sep 2024": must contain a year.

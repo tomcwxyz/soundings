@@ -155,19 +155,35 @@ def _extract_capture_fields(
     }
 
 
+# Where answer blocks (soundings.ask.blocks) name the indicators and places they show.
+_BLOCK_INDICATOR_KEYS = ("indicator_key", "x_indicator_key", "y_indicator_key")
+_BLOCK_PLACE_KEYS = ("place_id", "place_ids", "parent_place_id")
+
+
+def _block_values(block: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
+    """Non-empty strings under any of `keys`, whether held singly or in a list."""
+    found: list[str] = []
+    for key in keys:
+        value = block.get(key)
+        candidates = value if isinstance(value, list) else [value]
+        found += [item for item in candidates if isinstance(item, str) and item]
+    return found
+
+
 def _extract_sse_capture_fields(response_bytes: bytes) -> dict[str, Any]:
     """Parse SSE stream bytes and extract capture fields.
 
     Each frame is ``data: {json}\\n\\n``. We look for ``done`` / ``error``
     events to determine status, and collect indicators / sources / geography
-    from ``block`` events that carry tool results.
+    from ``block`` events. ``outcome`` says whether the data answered the question.
     """
     text = response_bytes.decode("utf-8", errors="replace")
     indicators: list[str] = []
     sources: list[str] = []
-    geography: list[dict[str, str]] = []
+    place_ids: list[str] = []
     result_status = "ok"
     error_class: str | None = None
+    answered_status = "ok"
 
     for line in text.split("\n"):
         line = line.strip()
@@ -187,7 +203,11 @@ def _extract_sse_capture_fields(response_bytes: bytes) -> dict[str, Any]:
             result_status = "error"
             error_class = "ask_error"
         elif evt_type == "done":
-            result_status = "ok"
+            result_status = answered_status
+        elif evt_type == "outcome":
+            answered_status = {"partly": "partial", "no": "no_data"}.get(
+                str(evt.get("answered")), "ok"
+            )
         elif evt_type == "sources":
             for src in evt.get("sources", []) or []:
                 if isinstance(src, dict) and src.get("source_id"):
@@ -195,21 +215,15 @@ def _extract_sse_capture_fields(response_bytes: bytes) -> dict[str, Any]:
         elif evt_type == "block":
             block = evt.get("block", {})
             if isinstance(block, dict):
-                for row in block.get("results", []) or []:
-                    if isinstance(row, dict):
-                        if (key := row.get("indicator")) is not None:
-                            indicators.append(str(key))
-                        src = row.get("source")
-                        if isinstance(src, dict) and (sid := src.get("source_id")) is not None:
-                            sources.append(str(sid))
-                place = block.get("place")
-                if isinstance(place, dict) and place.get("id") and place.get("type"):
-                    geography.append({"id": str(place["id"]), "type": str(place["type"])})
+                indicators += _block_values(block, _BLOCK_INDICATOR_KEYS)
+                place_ids += _block_values(block, _BLOCK_PLACE_KEYS)
 
     return {
-        "indicators_returned": indicators,
+        "indicators_returned": list(dict.fromkeys(indicators)),
         "sources_used": list(dict.fromkeys(sources)),
-        "geography_referenced": geography,
+        "geography_referenced": [
+            {"id": pid, "type": pid.split(":", 1)[0]} for pid in dict.fromkeys(place_ids)
+        ],
         "result_status": result_status,
         "error_class": error_class,
     }

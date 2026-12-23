@@ -81,6 +81,10 @@ def _make_dispatcher(state: Any) -> ToolDispatcher:
     return ToolDispatcher(state)
 
 
+def _add_source(dispatcher: ToolDispatcher, source: Any) -> None:
+    dispatcher._sources[source.source_id] = source
+
+
 def _collect_events() -> tuple[list[dict[str, Any]], Any]:
     """Returns (events_list, callback) for collecting SSE events."""
     events: list[dict[str, Any]] = []
@@ -187,7 +191,8 @@ async def test_orchestrator_emits_sources() -> None:
 
     from soundings.contracts.source_ref import SourceRef
 
-    dispatcher._sources.append(
+    _add_source(
+        dispatcher,
         SourceRef(
             source_id="ons.mid_year_estimates",
             source_label="ONS Mid-Year Estimates",
@@ -195,7 +200,7 @@ async def test_orchestrator_emits_sources() -> None:
             retrieved_at=datetime.now(tz=UTC),
             cache_status="cached",
             licence="OGL",
-        )
+        ),
     )
 
     prompt_builder = SystemPromptBuilder()
@@ -421,3 +426,65 @@ async def test_orchestrator_preserves_thinking_blocks_across_loop() -> None:
     ]
     # Ordering: thinking must precede the tool_use it produced.
     assert content[0]["type"] == "thinking"
+
+
+async def _run_answer(dispatcher: ToolDispatcher, args: dict[str, Any]) -> list[dict[str, Any]]:
+    events, cb = _collect_events()
+    client = _FakeAnthropic([_FakeResponse([_FakeToolUseBlock("t", "compose_answer", args)])])
+    with patch("soundings.ask.orchestrator.get_anthropic_client", return_value=client):
+        await AskOrchestrator(
+            dispatcher=dispatcher,
+            prompt_builder=SystemPromptBuilder(),
+            api_key="fake-key",
+            model="fake-model",
+        ).run("Tell me about Stockton", cb)
+    return events
+
+
+async def test_invented_indicators_never_reach_the_reader() -> None:
+    dispatcher = _make_dispatcher(_make_fake_state())
+    dispatcher._known_indicator_keys = {"population.total"}
+    card = {"type": "indicator-card", "place_id": "ltla24:E06000004"}
+    events = await _run_answer(
+        dispatcher,
+        {
+            "blocks": [
+                {**card, "indicator_key": "made.up_key"},
+                {**card, "indicator_key": "population.total"},
+            ]
+        },
+    )
+    shown = [e["block"]["indicator_key"] for e in events if e["type"] == "block"]
+    assert shown == ["population.total"]
+
+
+async def test_answer_reports_whether_the_data_covered_the_question() -> None:
+    events = await _run_answer(
+        _make_dispatcher(_make_fake_state()),
+        {"blocks": [{"type": "text", "markdown": "No data."}], "answered": "no"},
+    )
+    assert {"type": "outcome", "answered": "no"} in events
+
+
+async def test_invalid_outcome_does_not_break_the_answer() -> None:
+    events = await _run_answer(
+        _make_dispatcher(_make_fake_state()),
+        {"blocks": [{"type": "text", "markdown": "Fine."}], "answered": "sort of"},
+    )
+    assert [e["type"] for e in events] == ["block", "sources", "done"]
+
+
+def test_sources_are_collected_once_from_nested_tool_results() -> None:
+    dispatcher = _make_dispatcher(_make_fake_state())
+    source = {
+        "source_id": "ons.aps",
+        "source_label": "Annual Population Survey",
+        "publisher": "ONS",
+        "retrieved_at": "2026-01-01T00:00:00Z",
+        "cache_status": "cached",
+        "licence": "OGL-3.0",
+    }
+    dispatcher._collect_sources(
+        {"results": [{"source": source}, {"source": source}], "sources": [{"source_id": "partial"}]}
+    )
+    assert [s.source_id for s in dispatcher.sources] == ["ons.aps"]

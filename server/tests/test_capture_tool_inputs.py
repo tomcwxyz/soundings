@@ -49,3 +49,11 @@ def test_text_smuggled_into_a_structured_field_is_dropped() -> None:
 def test_missing_or_malformed_inputs_are_empty() -> None:
     assert structured_tool_inputs(None) == {}
     assert structured_tool_inputs(["x"]) == {}
+
+
+def test_neighbourhood_ids_are_dropped() -> None:
+    """A postcode lookup resolves to a neighbourhood, which is close to home."""
+    assert structured_tool_inputs({"place_id": "lsoa21:E01012018"}) == {}
+    assert structured_tool_inputs({"place_ids": ["dz22:S01006506", "ltla24:S12000033"]}) == {
+        "place_ids": ["ltla24:S12000033"]
+    }

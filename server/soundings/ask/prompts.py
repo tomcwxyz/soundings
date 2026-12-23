@@ -52,7 +52,8 @@ and civil society. You have these tools:
   so the reader can weigh it. When place_id is supplied the tool also returns
   a per-theme summary — use it to give an overview of what themes have
   contributed evidence before drilling into individual records.
-- compose_answer: terminal — compose the final answer from typed blocks
+- compose_answer: terminal — compose the final answer from typed blocks. Set
+  `answered` honestly: "partly" or "no" records where open data falls short
 
 Notes on specific data and geography:
 

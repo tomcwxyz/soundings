@@ -6,6 +6,7 @@ adapter registry / geography service from soundings.app.
 """
 
 import asyncio
+import json
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 
 from soundings.capture.context import CaptureContext
-from soundings.capture.middleware import CaptureMiddleware
+from soundings.capture.middleware import CaptureMiddleware, _extract_sse_capture_fields
 from soundings.http.session import SessionMiddleware
 
 
@@ -418,3 +419,51 @@ async def test_middleware_short_circuits_when_no_writer_configured() -> None:
         "query": "Stockton",
         "nl_question": "passes straight through",
     }
+
+
+def _sse(*events: dict[str, Any]) -> bytes:
+    return "".join(f"data: {json.dumps(event)}\n\n" for event in events).encode()
+
+
+def test_ask_answers_record_what_they_showed() -> None:
+    fields = _extract_sse_capture_fields(
+        _sse(
+            {
+                "type": "block",
+                "block": {"type": "indicator-card", "indicator_key": "a.b", "place_id": "ltla24:X"},
+            },
+            {
+                "type": "block",
+                "block": {
+                    "type": "compare-chart",
+                    "indicator_key": "a.b",
+                    "place_ids": ["ltla24:X", "ltla24:Y"],
+                },
+            },
+            {
+                "type": "block",
+                "block": {
+                    "type": "scatter-plot",
+                    "x_indicator_key": "a.b",
+                    "y_indicator_key": "c.d",
+                    "place_id": "ltla24:X",
+                },
+            },
+            {"type": "outcome", "answered": "partly"},
+            {"type": "done"},
+        )
+    )
+    assert fields["indicators_returned"] == ["a.b", "c.d"]
+    assert fields["geography_referenced"] == [
+        {"id": "ltla24:X", "type": "ltla24"},
+        {"id": "ltla24:Y", "type": "ltla24"},
+    ]
+    assert fields["result_status"] == "partial"
+
+
+@pytest.mark.parametrize(
+    ("answered", "status"), [("yes", "ok"), ("partly", "partial"), ("no", "no_data")]
+)
+def test_unanswered_questions_are_recorded_as_such(answered: str, status: str) -> None:
+    events = _sse({"type": "outcome", "answered": answered}, {"type": "done"})
+    assert _extract_sse_capture_fields(events)["result_status"] == status

@@ -339,6 +339,11 @@ class AskOrchestrator:
                 if self._dispatcher.is_terminal_tool(name):
                     # compose_answer — parse blocks and emit
                     parsed = self._dispatcher._parse_compose_answer(tool_input)
+                    try:
+                        await self._dispatcher._sanitise_blocks(parsed)
+                    except Exception:
+                        # The guard needs the catalogue; without it, still answer.
+                        logger.warning("Could not check answer blocks", exc_info=True)
                     for block in parsed.blocks:
                         await _emit(
                             callback,
@@ -365,6 +370,8 @@ class AskOrchestrator:
 
                     sources = [s.model_dump(mode="json") for s in self._dispatcher.sources]
                     await _emit(callback, {"type": "sources", "sources": sources})
+                    if parsed.answered is not None:
+                        await _emit(callback, {"type": "outcome", "answered": parsed.answered})
                     await _emit(callback, {"type": "done"})
                     return
 

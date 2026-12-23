@@ -30,7 +30,7 @@ from soundings.capture.sanitisation.pipeline import (
     PipelineOutcome,
     SanitisationPipeline,
 )
-from soundings.capture.tool_inputs import structured_tool_inputs
+from soundings.capture.tool_inputs import FINE_PLACE_TYPES, structured_tool_inputs
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,50 @@ class SanitiserWorker:
             raise TypeError(f"raw_payload for {record_id} is not a dict")
 
         outcome = self._pipeline.run(raw_payload, self._config)
+        outcome.sanitised_payload["geography_referenced"] = await self._publishable_places(
+            raw_payload.get("geography_referenced")
+        )
         await self._write_back(record_id, outcome)
+
+    async def _publishable_places(self, referenced: object) -> list[dict[str, str]]:
+        """Name the places a question was about, at council level or above.
+
+        Neighbourhoods are replaced by the council that contains them, and are
+        dropped when that isn't known.
+        """
+        if not isinstance(referenced, list):
+            return []
+        ids = [p["id"] for p in referenced if isinstance(p, dict) and isinstance(p.get("id"), str)]
+        if not ids:
+            return []
+        async with self._engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "WITH RECURSIVE up AS ("
+                        "  SELECT p.id AS asked, p.id, p.type, p.name, 0 AS depth "
+                        "  FROM geography.place p WHERE p.id = ANY(:ids) "
+                        "  UNION "
+                        "  SELECT up.asked, p.id, p.type, p.name, up.depth + 1 FROM up "
+                        "  JOIN geography.current_place_hierarchy h ON h.child_id = up.id "
+                        "  JOIN geography.place p ON p.id = h.parent_id "
+                        "  WHERE up.type = ANY(:fine) AND up.depth < 4"
+                        ") SELECT asked, id, type, name FROM up "
+                        "WHERE NOT type = ANY(:fine) ORDER BY depth, (type <> 'ltla24'), id"
+                    ),
+                    {"ids": ids, "fine": sorted(FINE_PLACE_TYPES)},
+                )
+            ).all()
+        nearest: dict[str, dict[str, str]] = {}
+        for row in rows:
+            nearest.setdefault(row.asked, {"id": row.id, "type": row.type, "name": row.name})
+        for asked in ids:
+            place_type = asked.split(":", 1)[0]
+            if place_type not in FINE_PLACE_TYPES:
+                nearest.setdefault(asked, {"id": asked, "type": place_type})
+        # Keep the order they were mentioned, once each.
+        places = {p["id"]: p for asked in ids if (p := nearest.get(asked))}
+        return list(places.values())
 
     async def _write_back(self, record_id: UUID, outcome: PipelineOutcome) -> None:
         payload = outcome.sanitised_payload
