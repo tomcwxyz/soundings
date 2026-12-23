@@ -1,6 +1,6 @@
-# ADR-0004: Corpus publication scope in v1 (local artefacts)
+# ADR-0004: Question bank publication scope in v1 (local artefacts)
 
-**Status:** Accepted, amended 2026-08-29  
+**Status:** Accepted, amended 2026-08-29 and 2026-12-23  
 **Date:** 2026-05-11  
 **Context:** Phase 2 — Block E publication tasks
 (`docs/plans/2026-05-11-soundings-v1-phase-2-plan.md`).
@@ -13,14 +13,26 @@ automatic on the operated Docker instance.
 The publication job writes to the durable `corpus_data` Docker volume shared
 by the `loader` and `server` services:
 
-- `corpus-YYYY-MM.csv.gz` (flattened-wide);
-- `corpus-YYYY-MM.jsonl.gz` (full nested);
+- `question-bank-YYYY-MM.csv.gz` (flattened-wide);
+- `question-bank-YYYY-MM.jsonl.gz` (full nested);
 - `manifest.json` (SHA-256s + catalogue version + sanitisation rules version
   + generator git sha when available).
 
-The files are cumulative snapshots: `corpus-2026-07.*` contains every cleared,
+The files are cumulative snapshots: `question-bank-2026-07.*` contains every cleared,
 consented corpus record with a timestamp before 1 August 2026. This preserves
 the existing publication contract.
+
+## Amendment, December 2026
+
+The corpus is now called the **question bank**, because its purpose is to show
+the most common and important questions. Storage keeps the original name: the
+`corpus` database schema, `corpus/` directory and `corpus_data` volume.
+`/v1/corpus/*` still serves its read-only routes, and releases made before the
+change keep their `corpus-*` file names.
+
+Releases contain no session ids and no free-text tool inputs. The question
+appears once, in its redacted form, and only under full consent. If the
+sanitisation rules change, the next loader start regenerates the current release.
 
 ## Automatic schedule
 
@@ -47,11 +59,11 @@ repository snapshot, while subsequent generated snapshots survive rebuilds and
 container replacement.
 
 The public UI/API serves the latest manifest and its files through
-`/v1/corpus/*`.
+`/v1/question-bank/*`.
 
 ## Manual publication
 
-`make publish-corpus PERIOD=YYYY-MM` remains available for recovery,
+`make publish-question-bank PERIOD=YYYY-MM` remains available for recovery,
 verification and deliberate re-publication. Manual CLI runs can still create a
 local git tag; the automatic container job deliberately does not because the
 runtime image is not a Git checkout.

@@ -1,6 +1,6 @@
 # Project: Soundings
 
-An open insight commons for understanding UK places. Single MCP server wrapping UK open data (population, health, crime, civil society) behind question-shaped tools, with every consented question logged to a public corpus.
+An open insight commons for understanding UK places. Single MCP server wrapping UK open data (population, health, crime, civil society) behind question-shaped tools, with every consented question added to a public question bank.
 
 ## Architecture
 
@@ -16,7 +16,7 @@ An open insight commons for understanding UK places. Single MCP server wrapping 
 - `make seed` — Full seed (~15 min)
 - `make seed-light` — Light seed (~5 min, single LTLA)
 - `make test` — Run Python tests
-- `make publish-corpus` — Generate monthly corpus release
+- `make publish-question-bank` — Generate the monthly question bank release
 
 ## Standards
 

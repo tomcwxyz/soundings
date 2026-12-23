@@ -85,7 +85,7 @@ Complete. These phases established:
 - HTTP + MCP transports;
 - place profiles, comparisons and trends;
 - consent-aware question capture and sanitisation;
-- the public corpus publication path;
+- the public question bank and its monthly releases;
 - civil-society organisation and grant data;
 - the first production UI and charting layer.
 
@@ -97,7 +97,7 @@ Shipped.
 - Typed answer blocks for prose, indicator cards, charts, maps, organisations and neighbourhood tables.
 - Multi-turn follow-up questions with stored conversation/place context.
 - Completed first-turn answers are cached for 24 hours with their full tool/message history, so reload/back-navigation can replay instantly without losing follow-up capability.
-- The UI keeps a browser-local list of recently completed questions; any cross-user “previously asked” experience should be built from the consented corpus rather than the private answer cache.
+- The UI keeps a browser-local list of recently completed questions; any cross-user “previously asked” experience should be built from the consented question bank rather than the private answer cache.
 - LSOA/ward neighbourhood analysis through `get_sub_areas`.
 - Give Food point data for food-bank questions.
 - Richer civil-society profiles, cause classifications, notable organisations and operating-area context.
@@ -163,7 +163,7 @@ flowchart LR
     tools --> ask[Ask orchestrator]
     ask --> ui[Astro UI / maps / charts]
     ui --> capture[Consent-aware question capture]
-    capture --> corpus[Public corpus publication]
+    capture --> corpus[Public question bank]
 ```
 
 The catalogue remains the contract: source/indicator definitions determine what adapters can serve and what the UI/model should be allowed to request.

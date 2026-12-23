@@ -75,8 +75,8 @@ async def test_publish_emits_three_artefacts(tmp_path: Path) -> None:
         create_git_tag=False,
     )
 
-    csv_path = tmp_path / "corpus-2026-05.csv.gz"
-    jsonl_path = tmp_path / "corpus-2026-05.jsonl.gz"
+    csv_path = tmp_path / "question-bank-2026-05.csv.gz"
+    jsonl_path = tmp_path / "question-bank-2026-05.jsonl.gz"
     manifest_path = tmp_path / "manifest.json"
     assert csv_path.exists()
     assert jsonl_path.exists()
@@ -93,7 +93,7 @@ async def test_publish_emits_three_artefacts(tmp_path: Path) -> None:
     # Manifest names both archives.
     manifest = json.loads(manifest_path.read_text())
     names = {entry["name"] for entry in manifest["files"]}
-    assert names == {"corpus-2026-05.csv.gz", "corpus-2026-05.jsonl.gz"}
+    assert names == {"question-bank-2026-05.csv.gz", "question-bank-2026-05.jsonl.gz"}
 
 
 async def test_publish_creates_local_git_tag(tmp_path: Path) -> None:
@@ -117,7 +117,7 @@ async def test_publish_creates_local_git_tag(tmp_path: Path) -> None:
     )
 
     tags = _run_git("tag", "--list", cwd=fake_repo).split()
-    assert "corpus-2026-04" in tags
+    assert "question-bank-2026-04" in tags
 
 
 async def test_publish_is_idempotent_on_existing_tag(tmp_path: Path) -> None:

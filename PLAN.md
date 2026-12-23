@@ -8,7 +8,7 @@
 
 Build Soundings v1 — a single MCP server wrapping a curated set of UK open
 data sources behind a small set of question-shaped tools, with every consented
-question logged to a public corpus. v1 is sequenced into ~6 phases over
+question added to a public question bank. v1 is sequenced into ~6 phases over
 roughly 10–12 weeks per the build plan in `docs/v1-orchestration-and-capture.md` §13.
 
 ## Approach
