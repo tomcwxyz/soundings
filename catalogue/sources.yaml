@@ -93,6 +93,16 @@ sources:
     mode: loader
     refresh_cadence: "0 3 1 1 *"
 
+  - id: ons.crime
+    label: ONS — Police recorded crime by council
+    publisher: Office for National Statistics
+    publisher_url: https://www.ons.gov.uk/
+    dataset_url: https://www.ons.gov.uk/peoplepopulationandcommunity/crimeandjustice/datasets/policeforceareadatatables
+    licence: OGL-UK-3.0
+    mode: loader
+    # Published quarterly, in the second half of January, April, July and October.
+    refresh_cadence: "0 4 1 2,5,8,11 *"
+
   - id: ons.mid_year_estimates
     label: ONS Mid-Year Population Estimates
     publisher: Office for National Statistics

@@ -179,6 +179,15 @@ sources:
     refresh_cadence: "static"
     notes: "Static July 2024 composite index. Decile 1 is highest priority / most vulnerable and decile 10 lowest priority. PPFI v2.1 covers Great Britain; rankings are country-relative and should not be compared directly between England, Scotland and Wales. The current Soundings spike loads the England LSOA slice from a pinned official HASP PPFI-IMD Explorer mirror."
 
+  ons.crime:
+    label: "ONS police recorded crime by council"
+    publisher: "Office for National Statistics"
+    publisher_url: "https://www.ons.gov.uk/"
+    dataset_url: "https://www.ons.gov.uk/peoplepopulationandcommunity/crimeandjustice/datasets/policeforceareadatatables"
+    licence: "OGL-UK-3.0"
+    refresh_cadence: "quarterly"
+    notes: "Police Force Area data tables, Table C4. England and Wales only."
+
   sport_england:
     label: "Sport England Active Lives Adult Survey"
     publisher: "Sport England"
@@ -583,6 +592,51 @@ indicators:
     source_id: "ons.census2021"
     available_at: ["lsoa21", "msoa21", "ward24", "ltla24", "utla24", "region", "country"]
     refresh_cadence: "decennial"
+
+  # ---------------------------------------------------------------------------
+  # Crime and safety
+  # ---------------------------------------------------------------------------
+
+  - key: crime.recorded_crime_rate
+    label: "Police recorded crime rate"
+    description: "Crimes recorded by the police per 1,000 residents over 12 months, excluding fraud."
+    unit: "per 1,000 population"
+    higher_is: "worse"
+    source_id: "ons.crime"
+    available_at: ["ltla24"]
+    refresh_cadence: "quarterly"
+    caveats:
+      - "Covers crimes reported to and recorded by the police, which is not the same as how much crime people experience."
+      - "England and Wales only. Not available for councils that share a community safety partnership, or where the police force could not match more than 10% of its crimes to a council (Kent and Humberside in the year to June 2026). Also missing: City of London, Dorset, and Bournemouth, Christchurch and Poole."
+      - "series_break: From the year to September 2025 rates use mid-2024 population figures instead of mid-2022, which lowers them slightly (about 3% in Leeds)."
+      - "City centres look high because the rate counts residents only, not people who visit or work there."
+
+  - key: crime.violence_rate
+    label: "Violence against the person rate"
+    description: "Violent crimes recorded by the police per 1,000 residents over 12 months. Includes stalking and harassment; excludes sexual offences and robbery."
+    unit: "per 1,000 population"
+    higher_is: "worse"
+    source_id: "ons.crime"
+    available_at: ["ltla24"]
+    refresh_cadence: "quarterly"
+    caveats:
+      - "Covers crimes reported to and recorded by the police, which is not the same as how much crime people experience."
+      - "England and Wales only. Not available for councils that share a community safety partnership, or where the police force could not match more than 10% of its crimes to a council (Kent and Humberside in the year to June 2026). Also missing: City of London, Dorset, and Bournemouth, Christchurch and Poole."
+      - "series_break: From the year to September 2025 rates use mid-2024 population figures instead of mid-2022, which lowers them slightly (about 3% in Leeds)."
+      - "City centres look high because the rate counts residents only, not people who visit or work there."
+
+  - key: crime.residential_burglary_rate
+    label: "Residential burglary rate"
+    description: "Home burglaries recorded by the police per 1,000 households over 12 months."
+    unit: "per 1,000 households"
+    higher_is: "worse"
+    source_id: "ons.crime"
+    available_at: ["ltla24"]
+    refresh_cadence: "quarterly"
+    caveats:
+      - "Covers crimes reported to and recorded by the police, which is not the same as how much crime people experience."
+      - "England and Wales only. Not available for councils that share a community safety partnership, or where the police force could not match more than 10% of its crimes to a council (Kent and Humberside in the year to June 2026). Also missing: City of London, Dorset, and Bournemouth, Christchurch and Poole."
+      - "series_break: The year to June 2026 uses mid-2024 household figures instead of mid-2021, which can change the rate slightly."
 
   # ---------------------------------------------------------------------------
   # Civil society context

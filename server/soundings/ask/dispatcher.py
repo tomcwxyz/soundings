@@ -141,6 +141,7 @@ _CHOROPLETH_ELIGIBLE_PREFIXES = (
     "economy.active_companies_",
     "economy.new_incorporations_12m",
     "population.",
+    "crime.",
 )
 
 TERMINAL_TOOL = "compose_answer"

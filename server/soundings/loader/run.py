@@ -29,6 +29,7 @@ from soundings.adapters.gov_wales_wimd2025.loader import Wimd2025Loader
 from soundings.adapters.mhclg_imd2025.aggregation import aggregate_imd_to_ltla
 from soundings.adapters.mhclg_imd2025.loader import MhclgImd2019Loader, MhclgImd2025Loader
 from soundings.adapters.ons_census2021.loader import OnsCensus2021Loader
+from soundings.adapters.ons_crime.loader import OnsCrimeLoader
 from soundings.adapters.ons_geography.chains import ALL_CHAINS
 from soundings.adapters.ons_geography.chd_hierarchy_loader import (
     OnsGeographyHistoricalHierarchyLoader,
@@ -97,6 +98,9 @@ def build_source_registry(engine: AsyncEngine) -> dict[str, LoaderCallable]:
     async def _census() -> LoaderResult:
         return await OnsCensus2021Loader(engine).load()
 
+    async def _crime() -> LoaderResult:
+        return await OnsCrimeLoader(engine).load()
+
     async def _scot_boundaries2022() -> LoaderResult:
         return await ScotDataZoneGeometriesLoader(engine).load()
 
@@ -150,6 +154,7 @@ def build_source_registry(engine: AsyncEngine) -> dict[str, LoaderCallable]:
         "ons.geography": _geography,
         "ons.mid_year_estimates": _mye,
         "ons.census2021": _census,
+        "ons.crime": _crime,
         "mhclg.imd2025": _imd2025,
         "gov_wales.wimd2025": _wimd2025,
         "gov_scot.geography2022": _scot_geography2022,

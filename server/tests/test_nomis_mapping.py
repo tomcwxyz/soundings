@@ -48,7 +48,6 @@ def test_indicators_without_a_sound_source_stay_withdrawn() -> None:
     mapped = {m.indicator_key for m in load_nomis_mapping(NOMIS_YAML)}
     listed = {ind.key for ind in load_indicators_yaml(INDICATORS_YAML)}
     assert "housing.affordability_ratio" not in mapped | listed
-    assert not [key for key in listed if key.startswith("crime.")]
 
 
 def test_live_survey_units_match_the_catalogue() -> None:

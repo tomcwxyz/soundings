@@ -162,16 +162,16 @@ questions:
     question: "Has recorded crime in Leeds risen or fallen recently?"
     places: ["Leeds"]
     intent: trend
-    expected: gap
+    expected: supported
     tags: [crime, trend]
     required_tools: [find_place, get_trend]
-    required_indicators: []
-    candidate_indicator_keys: [crime.recorded_crime_rate]
+    required_indicators: [crime.recorded_crime_rate]
+    candidate_indicator_keys: []
     expected_blocks: [text, trend-chart]
     success_criteria:
-      - "Says recorded crime data is not available, and does not estimate it."
+      - "Uses a time series and names the period."
+      - "Mentions the change of population figures if it describes a small fall."
       - "Avoids treating recorded crime as a complete measure of harm."
-    known_gap: "Crime rates were withdrawn: they counted crimes within a mile of a council's centre and divided by its whole population."
 
   - id: Q13
     question: "What does the local civil society landscape look like in Stockton-on-Tees?"

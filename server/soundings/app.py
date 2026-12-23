@@ -20,6 +20,7 @@ from soundings.adapters.mhclg_imd2025.adapter import MhclgImd2019Adapter, MhclgI
 from soundings.adapters.ohid_fingertips.adapter import OhidFingertipsAdapter
 from soundings.adapters.ons_aps.adapter import OnsApsAdapter
 from soundings.adapters.ons_census2021.adapter import OnsCensus2021Adapter
+from soundings.adapters.ons_crime import OnsCrimeAdapter
 from soundings.adapters.ons_mid_year_estimates.adapter import OnsMidYearEstimatesAdapter
 from soundings.adapters.openaq.adapter import OpenAqAdapter
 from soundings.adapters.openweather.adapter import OpenWeatherAdapter
@@ -87,6 +88,7 @@ def build_adapter_registry(engine: object) -> AdapterRegistry:
     registry.register("dwp.statxplore", DwpStatXploreAdapter)
     registry.register("dfe.explore", DfeExploreAdapter)
     registry.register("ons.aps", OnsApsAdapter)
+    registry.register("ons.crime", OnsCrimeAdapter)
     registry.register("openaq", OpenAqAdapter)
     registry.register("openweather", OpenWeatherAdapter)
     registry.register("osm_overpass", OsmOverpassAdapter)

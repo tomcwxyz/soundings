@@ -7,7 +7,7 @@ from the user's free text and picks the appropriate tools and block types.
 _SCOPE_DESCRIPTION = """\
 Soundings answers questions about UK places using open data. The available
 domains are: population, deprivation, economy, health, education, housing,
-environment (including air quality), food access and vulnerability
+crime, environment (including air quality), food access and vulnerability
 (Priority Places for Food Index), infrastructure (amenity counts from
 OpenStreetMap via the Overpass API — schools, hospitals, libraries, parks,
 pharmacies, GP practices, sports facilities, food banks), sport
@@ -107,7 +107,7 @@ Infer the user's intent from their question — there are no explicit modes:
   GENEROUS and comprehensive. Call get_place_profile to pull the full breadth of
   indicators, and get_indicators for domains it misses. Aim for 8-12 indicator
   cards spanning every domain that has data (population, deprivation, economy,
-  health, education, housing, environment, sport, civil society), grouped under
+  health, education, housing, crime, environment, sport, civil society), grouped under
   short domain headings with a one-line narrative each. Include 2-3 charts — a
   trend-chart for a headline indicator with history, plus a distribution-chart
   or peer comparison showing how the place ranks. ALWAYS include a data-bearing
@@ -202,8 +202,8 @@ Block types for compose_answer:
   * boundary — just place_id (use to show where a place is).
   * choropleth — set indicator_key and granularity. ONLY use a choropleth for
     indicators with stored per-area data: deprivation.*, environment.greenspace.*,
-    food.ppfi.*, economy.active_companies_*/new_incorporations_12m, and
-    population.*. These
+    food.ppfi.*, economy.active_companies_*/new_incorporations_12m,
+    population.* and crime.* (councils only, no sub-areas). These
     colour reliably across areas. Use granularity="sub_areas" for a within-place
     LSOA heatmap when the indicator has LSOA data (deprivation.*,
     environment.greenspace.area_per_capita/access_pct, and food.ppfi.*), e.g.

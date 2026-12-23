@@ -207,9 +207,10 @@ food hygiene ratings.
       density comes from Census 2021 (TS006).
 - [ ] Housing affordability — withdrawn 2026-12-23: NM_173_1 counts jobs. ONS
       publishes the ratio as a spreadsheet, so it needs its own loader.
-- [ ] Crime rates — withdrawn 2026-12-23: they counted crimes within a mile of
-      a council's centre but divided by its whole population. Bring back from
-      official figures published by council area.
+- [x] Crime rates — now from ONS's Police Force Area data tables (`ons.crime`).
+      The old ones counted crimes within a mile of a council's centre.
+- [ ] Antisocial behaviour — not in the ONS recorded crime tables; needs another
+      source.
 
 ## Out of Scope
 
