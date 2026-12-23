@@ -17,21 +17,22 @@ import Base from "../layouts/Base.astro";
     <section>
       <h3>How capture works</h3>
       <p>
-        Every interaction with the server is logged as a structured record,
-        with your consent. The published corpus becomes a public artefact in
-        its own right under CC BY 4.0.
+        With your consent, questions asked on this site go into a public
+        question bank. It shows which questions are most common, which matter
+        most to people, and which the open data can't answer. It is free to
+        reuse under CC BY 4.0.
       </p>
       <ul class="consent-list">
         <li>
           <strong>Full consent</strong> — your question text and self-declared
           sector are captured. The text is sanitised before publication
           (postcodes truncated to sector, personal names redacted via NER,
-          small-charity names stripped).
+          names of small organisations stripped).
         </li>
         <li>
           <strong>Minimal consent</strong> — only the structured fields are
-          captured: which tool was called, the place, the indicators returned.
-          Your question text is never stored.
+          captured: which tool was called, the council or wider area, the
+          indicators returned. Your question text is never stored.
         </li>
         <li>
           <strong>No consent</strong> — nothing is captured. You can still use
@@ -41,25 +42,25 @@ import Base from "../layouts/Base.astro";
       <p>
         Nothing is captured until you make a choice. The sharing control shown
         across the site lets you change that choice at any time; changing it
-        starts a fresh corpus session.
+        starts a fresh session.
       </p>
     </section>
 
     <section>
-      <h3>The corpus</h3>
+      <h3>The question bank</h3>
       <p>
-        Sanitised snapshots of the question corpus can be published as gzipped
-        CSV and JSON Lines. The manifest records SHA-256 hashes,
+        Similar questions are grouped, so you can see
+        <a href="/question-bank">what people most need to know</a>. Each month a
+        sanitised snapshot is published as gzipped CSV and JSON Lines. The manifest records SHA-256 hashes,
         the catalogue version, the sanitisation rules version, and the git
         commit that produced it — so you can audit exactly what went in.
       </p>
       <p>
-        Snapshot publication is currently operator-run: v1 writes local
-        artefacts and does not automatically push them to a hosted bucket. See
+        Snapshots never include anything that links one person's questions
+        together. For how they are made, see
         <a href="https://github.com/tomcwxyz/soundings/blob/main/docs/adr/0004-corpus-publication.md">
           ADR-0004
-        </a>. You can browse recent cleared questions at
-        <a href="/corpus">/corpus</a>.
+        </a>.
       </p>
     </section>
 
@@ -111,8 +112,8 @@ import Base from "../layouts/Base.astro";
           </a>
         </li>
         <li>
-          <a href="/corpus">Corpus</a>
-          — browse recent cleared questions and download monthly snapshots
+          <a href="/question-bank">Question bank</a>
+          — common, important and unanswered questions, and monthly snapshots
         </li>
       </ul>
     </section>

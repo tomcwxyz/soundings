@@ -1,0 +1,159 @@
+---
+import Base from "../layouts/Base.astro";
+import QuestionList from "../components/QuestionList.astro";
+import {
+  getQuestionBankManifest,
+  getRankedQuestions,
+  type QuestionBankManifest,
+} from "../lib/api";
+import {
+  parseView,
+  VIEW_EXPLANATIONS,
+  VIEW_LABELS,
+  VIEWS,
+  type RankedQuestion,
+} from "../lib/question_bank";
+
+const cookieHeader = Astro.request.headers.get("cookie") ?? undefined;
+const view = parseView(Astro.url.searchParams.get("view"));
+
+const [ranked, manifest] = await Promise.all([
+  getRankedQuestions({ view, limit: 50, cookieHeader }).catch((err) => {
+    console.error("question bank unavailable", err);
+    return null;
+  }),
+  getQuestionBankManifest({ cookieHeader }).catch(
+    (): QuestionBankManifest => ({ available: false, files: [] }),
+  ),
+]);
+const questions: RankedQuestion[] = ranked?.questions ?? [];
+---
+
+<Base title="Question bank — Soundings">
+  <header class="bank-header">
+    <h1>Question bank</h1>
+    <p class="lead">
+      What do people most need to know about their places? The question bank
+      brings together questions people chose to share, so the common and
+      important ones stand out.
+    </p>
+  </header>
+
+  <nav class="views" aria-label="Order questions by">
+    {VIEWS.map((v) => (
+      <a href={`/question-bank?view=${v}`} aria-current={v === view ? "page" : undefined}>
+        {VIEW_LABELS[v]}
+      </a>
+    ))}
+  </nav>
+  <p class="text-muted text-small">{VIEW_EXPLANATIONS[view]}</p>
+
+  {!ranked && (
+    <p class="error">Sorry, the question bank isn't available right now. Please try again.</p>
+  )}
+
+  {ranked && questions.length === 0 && (
+    <div class="empty-state">
+      <p class="empty-title">
+        {view === "unanswered" ? "No unanswered questions yet" : "No questions yet"}
+      </p>
+      <p>
+        <a href="/ask">Ask a question</a> and choose to share it in full, and it
+        will appear here once personal details have been removed.
+      </p>
+    </div>
+  )}
+
+  {questions.length > 0 && <QuestionList questions={questions} />}
+
+  {view === "unanswered" && questions.length > 0 && (
+    <p>
+      Know something about one of these? <a href="/contribute">Share what your organisation sees</a>.
+    </p>
+  )}
+
+  <section class="bank-notes">
+    <h2>How this works</h2>
+    <p>
+      Similar questions are grouped by the words they share, ignoring place
+      names, so the same need in different places counts together. The grouping
+      is automatic and will sometimes be wrong. The counts cover only people who
+      chose to share their question, not everyone with that need.
+    </p>
+    <p>
+      Marking a question as mattering to you stores a random browser ID. It isn't
+      linked to anything you have asked.
+    </p>
+    <h2>Download the questions</h2>
+    {manifest.available && manifest.files.length > 0 ? (
+      <>
+        <p>Latest release: {manifest.period}. Free to reuse under CC BY 4.0.</p>
+        <ul>
+          {manifest.files.map((f) => (
+            <li>
+              <a href={`/v1/question-bank/files/${encodeURIComponent(f.name)}`}>{f.name}</a>
+              ({(f.size_bytes / 1024).toFixed(1)} KB)
+            </li>
+          ))}
+        </ul>
+      </>
+    ) : (
+      <p>No release has been published yet.</p>
+    )}
+    <p>
+      <a href="https://github.com/tomcwxyz/soundings/blob/main/docs/adr/0004-corpus-publication.md">
+        How releases are made
+      </a>
+    </p>
+  </section>
+</Base>
+
+<style>
+  .lead {
+    font-size: var(--font-size-lg);
+    color: var(--color-text-light);
+    line-height: var(--line-height-relaxed);
+  }
+  .views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin: var(--space-lg) 0 var(--space-md);
+  }
+  .views a {
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    text-decoration: none;
+  }
+  .views a[aria-current] {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: white;
+  }
+  .empty-state {
+    text-align: center;
+    padding: var(--space-2xl) var(--space-md);
+  }
+  .empty-title {
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+  .bank-notes {
+    margin-top: var(--space-2xl);
+    padding-top: var(--space-xl);
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-light);
+  }
+  .bank-notes h2 {
+    font-size: var(--font-size-lg);
+  }
+  .error {
+    padding: var(--space-lg);
+    background: #fee2e2;
+    color: #991b1b;
+    border-radius: var(--radius);
+  }
+</style>

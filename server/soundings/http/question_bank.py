@@ -112,7 +112,7 @@ async def support_question(question_id: UUID, request: Request, response: Respon
         str(supporter),
         max_age=_SUPPORTER_MAX_AGE,
         samesite="lax",
-        path="/v1/question-bank",
+        path="/",
         httponly=True,
     )
 

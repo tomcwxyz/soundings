@@ -9,6 +9,7 @@
 // `credentials: "include"` makes the session + consent cookies
 // round-trip on UI ↔ API calls.
 
+import type { QuestionView, RankedQuestion } from "./question_bank";
 import type {
   CivilSocietyProfile,
   ComparePlacesResponse,
@@ -221,21 +222,7 @@ export async function getCivilSocietyProfile(
   );
 }
 
-export interface CorpusQuestion {
-  id: string;
-  timestamp: string;
-  capture_level: string;
-  question: string | null;
-  tool_called: string;
-  geography: { type: string; name: string }[];
-  indicators: string[];
-  sources: string[];
-  result_status: string;
-  asker_sector: string | null;
-  marked_useful: boolean | null;
-}
-
-export interface CorpusManifest {
+export interface QuestionBankManifest {
   available: boolean;
   period?: string;
   catalogue_version?: string;
@@ -244,38 +231,30 @@ export interface CorpusManifest {
   files: { name: string; sha256: string; size_bytes: number; exists: boolean }[];
 }
 
-export async function getCorpusQuestions(
-  opts: { limit?: number; cookieHeader?: string } = {},
-): Promise<{ count: number; questions: CorpusQuestion[] }> {
-  const params = new URLSearchParams();
-  if (opts.limit) params.set("limit", String(opts.limit));
-  const qs = params.toString();
-  const url = `${apiBase()}/v1/corpus/recent${qs ? `?${qs}` : ""}`;
+async function getJSON<T>(path: string, cookieHeader?: string): Promise<T> {
   const headers: Record<string, string> = {};
-  if (opts.cookieHeader) headers["Cookie"] = opts.cookieHeader;
-  const response = await fetch(url, {
-    headers,
-    credentials: "include",
-  });
+  if (cookieHeader) headers["Cookie"] = cookieHeader;
+  const response = await fetch(`${apiBase()}${path}`, { headers, credentials: "include" });
   if (!response.ok) {
-    throw new Error(`/v1/corpus/recent ${response.status} ${response.statusText}`);
+    throw new Error(`${path} ${response.status} ${response.statusText}`);
   }
-  return (await response.json()) as { count: number; questions: CorpusQuestion[] };
+  return (await response.json()) as T;
 }
 
-export async function getCorpusManifest(
+export async function getRankedQuestions(opts: {
+  view: QuestionView;
+  limit?: number;
+  cookieHeader?: string;
+}): Promise<{ view: QuestionView; total: number; questions: RankedQuestion[] }> {
+  const params = new URLSearchParams({ view: opts.view });
+  if (opts.limit) params.set("limit", String(opts.limit));
+  return getJSON(`/v1/question-bank/questions?${params}`, opts.cookieHeader);
+}
+
+export async function getQuestionBankManifest(
   opts: { cookieHeader?: string } = {},
-): Promise<CorpusManifest> {
-  const headers: Record<string, string> = {};
-  if (opts.cookieHeader) headers["Cookie"] = opts.cookieHeader;
-  const response = await fetch(`${apiBase()}/v1/corpus/manifest`, {
-    headers,
-    credentials: "include",
-  });
-  if (!response.ok) {
-    throw new Error(`/v1/corpus/manifest ${response.status} ${response.statusText}`);
-  }
-  return (await response.json()) as CorpusManifest;
+): Promise<QuestionBankManifest> {
+  return getJSON("/v1/question-bank/manifest", opts.cookieHeader);
 }
 
 // get_observations (Phase 7 / observations MVP) ------------------------------

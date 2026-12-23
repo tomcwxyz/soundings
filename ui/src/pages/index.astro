@@ -1,7 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
 import AskBox from "../components/AskBox.astro";
-import { findPlace } from "../lib/api";
+import QuestionList from "../components/QuestionList.astro";
+import { findPlace, getRankedQuestions } from "../lib/api";
 import { readConsentFromCookieString } from "../lib/consent";
 import type { PlaceMatch } from "../lib/types";
 
@@ -30,23 +31,24 @@ if (query) {
 }
 
 const domains = [
-  { name: "Population", indicators: 7, desc: "Age structure, density, estimates" },
-  { name: "Deprivation", indicators: 9, desc: "IMD score, domains, rank" },
-  { name: "Health", indicators: 7, desc: "Life expectancy, long-term illness" },
-  { name: "Economy", indicators: 8, desc: "Active companies, incorporations" },
-  { name: "Environment", indicators: 9, desc: "Air quality, green space" },
-  { name: "Education", indicators: 4, desc: "Attainment, absence, NEET" },
-  { name: "Crime", indicators: 3, desc: "ASB, burglary, vehicle crime" },
-  { name: "Housing", indicators: 5, desc: "Tenure, overcrowding, EPC" },
-  { name: "Infrastructure", indicators: 9, desc: "Transport, broadband, road safety" },
-  { name: "Civil Society", indicators: 4, desc: "Charities, grants, food banks" },
+  { name: "Population", desc: "Age, population size, households" },
+  { name: "Deprivation", desc: "England and Wales indices, by theme" },
+  { name: "Health", desc: "Life expectancy, long-term conditions" },
+  { name: "Economy", desc: "Work, pay, Universal Credit, companies" },
+  { name: "Environment", desc: "Air quality, green space" },
+  { name: "Education", desc: "Attainment, absence, free school meals" },
+  { name: "Crime", desc: "Violence, antisocial behaviour" },
+  { name: "Housing", desc: "Affordability, overcrowding, homelessness" },
+  { name: "Infrastructure", desc: "Schools, GPs, libraries, food banks" },
+  { name: "Civil Society", desc: "Local organisations and grants" },
 ];
 
-// Pretend chart data — deterministic, illustrative only
-const deprivationBars = [42, 58, 35, 71, 49, 63, 38, 55, 44, 67];
-const barLabels = ["Hart", "Ribble", "Mendip", "Brent", "Selby", "Thanet", "Weald", "Lewes", "Eden", "Burnley"];
-const trendPoints = [0, 8, 5, 15, 12, 22, 18, 28, 25, 35, 32, 40];
-const maxBar = Math.max(...deprivationBars);
+// The homepage still works when the question bank is empty or unavailable.
+const topQuestions = query
+  ? []
+  : await getRankedQuestions({ view: "important", limit: 5, cookieHeader })
+      .then((ranked) => ranked.questions)
+      .catch(() => []);
 ---
 
 <Base title="Soundings">
@@ -70,11 +72,10 @@ const maxBar = Math.max(...deprivationBars);
         </div>
 
         <p class="hero-eyebrow">An open insight commons for UK places</p>
-        <h1 class="hero-title">Ask a question about<br/>any place in England</h1>
+        <h1 class="hero-title">Ask a question about<br/>any UK place</h1>
         <p class="hero-subtitle">
           Postcode, council, region — get coherent answers grounded in named
-          open data sources. 65 indicators across 10 domains, from deprivation
-          to air quality.
+          open data sources. Coverage varies by nation and is fullest for England.
         </p>
       </section>
 
@@ -88,109 +89,13 @@ const maxBar = Math.max(...deprivationBars);
         </p>
       )}
 
-      {/* ─── Preview: pretend charts ─── */}
-      <section class="preview">
-        <div class="preview-grid">
-          {/* Bar chart — deprivation comparison */}
-          <div class="preview-card">
-            <div class="preview-card-header">
-              <h3>Deprivation score</h3>
-              <span class="preview-card-tag">IMD 2025</span>
-            </div>
-            <svg class="preview-chart" viewBox="0 0 320 140" fill="none" xmlns="http://www.w3.org/2000/svg">
-              {deprivationBars.map((val, i) => {
-                const x = 10 + i * 30;
-                const h = (val / maxBar) * 90;
-                const y = 110 - h;
-                return (
-                  <>
-                    <rect x={x} y={y} width="18" height={h} rx="2"
-                      fill={i === 3 ? "var(--color-accent)" : "var(--color-primary)"}
-                      opacity={i === 3 ? 1 : 0.15}
-                    />
-                    <text x={x + 9} y={128} text-anchor="middle"
-                      font-size="7" fill="var(--color-muted)" font-family="inherit">
-                      {barLabels[i]}
-                    </text>
-                  </>
-                );
-              })}
-              <line x1="5" y1="110" x2="315" y2="110" stroke="var(--color-border)" stroke-width="1" />
-            </svg>
-            <p class="preview-card-caption">Brent ranks highest among peers. Source: MHCLG IMD 2025.</p>
-          </div>
-
-          {/* Trend line — population change */}
-          <div class="preview-card">
-            <div class="preview-card-header">
-              <h3>Population trend</h3>
-              <span class="preview-card-tag">ONS APS</span>
-            </div>
-            <svg class="preview-chart" viewBox="0 0 320 140" fill="none" xmlns="http://www.w3.org/2000/svg">
-              {/* gridlines */}
-              <line x1="5" y1="20" x2="315" y2="20" stroke="var(--color-border-light)" stroke-width="0.5" />
-              <line x1="5" y1="60" x2="315" y2="60" stroke="var(--color-border-light)" stroke-width="0.5" />
-              <line x1="5" y1="100" x2="315" y2="100" stroke="var(--color-border)" stroke-width="0.5" />
-              {/* area under curve */}
-              <path
-                d={`M5 100 ${trendPoints.map((p, i) => `L ${5 + i * 26} ${100 - p * 2}`).join(" ")} L 315 100 Z`}
-                fill="var(--color-accent)" opacity="0.1"
-              />
-              {/* line */}
-              <path
-                d={`M5 ${100 - trendPoints[0]! * 2} ${trendPoints.map((p, i) => `L ${5 + i * 26} ${100 - p * 2}`).join(" ")}`}
-                stroke="var(--color-accent)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"
-              />
-              {/* dots */}
-              {trendPoints.map((p, i) => (
-                <circle cx={5 + i * 26} cy={100 - p * 2} r="2.5"
-                  fill="var(--color-surface)" stroke="var(--color-accent)" stroke-width="1.5"
-                />
-              ))}
-              {/* x-axis labels */}
-              <text x="5" y="130" font-size="7" fill="var(--color-muted)">2013</text>
-              <text x="153" y="130" font-size="7" fill="var(--color-muted)">2018</text>
-              <text x="295" y="130" font-size="7" fill="var(--color-muted)">2024</text>
-            </svg>
-            <p class="preview-card-caption">Steady growth over the decade. Source: ONS APS.</p>
-          </div>
-
-          {/* Choropleth map — abstract */}
-          <div class="preview-card preview-card-wide">
-            <div class="preview-card-header">
-              <h3>Green space access</h3>
-              <span class="preview-card-tag">FoE Green Space</span>
-            </div>
-            <svg class="preview-chart preview-map" viewBox="0 0 420 140" fill="none" xmlns="http://www.w3.org/2000/svg">
-              {/* Abstract region shapes with gradient fill */}
-              <path d="M20 30 L80 25 L110 40 L95 70 L60 75 L25 60 Z"
-                fill="var(--color-accent)" opacity="0.6" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M110 40 L170 30 L195 55 L180 80 L130 85 L95 70 Z"
-                fill="var(--color-accent)" opacity="0.3" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M170 30 L240 35 L250 65 L210 80 L180 80 L195 55 Z"
-                fill="var(--color-accent)" opacity="0.8" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M250 65 L310 50 L335 75 L300 95 L250 90 Z"
-                fill="var(--color-accent)" opacity="0.2" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M310 50 L380 40 L395 70 L360 90 L335 75 Z"
-                fill="var(--color-accent)" opacity="0.5" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M60 75 L95 70 L130 85 L120 115 L70 110 Z"
-                fill="var(--color-accent)" opacity="0.4" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M130 85 L180 80 L210 80 L200 110 L150 120 L120 115 Z"
-                fill="var(--color-accent)" opacity="0.7" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M210 80 L250 90 L300 95 L280 120 L230 125 L200 110 Z"
-                fill="var(--color-accent)" opacity="0.15" stroke="var(--color-surface)" stroke-width="0.5" />
-              <path d="M300 95 L335 75 L395 70 L390 100 L340 110 L280 120 Z"
-                fill="var(--color-accent)" opacity="0.5" stroke="var(--color-surface)" stroke-width="0.5" />
-              {/* Legend */}
-              <rect x="340" y="125" width="10" height="8" rx="1" fill="var(--color-accent)" opacity="0.8" />
-              <text x="354" y="132" font-size="7" fill="var(--color-muted)">High access</text>
-              <rect x="340" y="135" width="10" height="8" rx="1" fill="var(--color-accent)" opacity="0.2" />
-              <text x="354" y="142" font-size="7" fill="var(--color-muted)">Low access</text>
-            </svg>
-            <p class="preview-card-caption">Regional variation in green space provision. Source: Friends of the Earth.</p>
-          </div>
-        </div>
-      </section>
+      {topQuestions.length > 0 && (
+        <section class="top-questions">
+          <h2 class="section-title">What people most need to know</h2>
+          <QuestionList questions={topQuestions} />
+          <p><a href="/question-bank">See the whole question bank →</a></p>
+        </section>
+      )}
 
       {/* ─── Domains ─── */}
       <section class="domains">
@@ -259,7 +164,6 @@ const maxBar = Math.max(...deprivationBars);
                 )}
               </div>
               <span class="domain-name">{d.name}</span>
-              <span class="domain-count">{d.indicators} indicators</span>
               <span class="domain-desc">{d.desc}</span>
             </div>
           ))}
@@ -305,10 +209,10 @@ const maxBar = Math.max(...deprivationBars);
         </div>
       </section>
 
-      {/* ─── Corpus ─── */}
-      <section class="corpus-info">
-        <div class="corpus-info-inner">
-          <div class="corpus-icon" aria-hidden="true">
+      {/* ─── Question bank ─── */}
+      <section class="bank-info">
+        <div class="bank-info-inner">
+          <div class="bank-icon" aria-hidden="true">
             <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M8 38 Q16 28 24 32 T40 26" opacity="0.5" /><path d="M8 32 Q16 22 24 26 T40 20" opacity="0.4" />
               <path d="M8 26 Q16 16 24 20 T40 14" opacity="0.3" /><circle cx="16" cy="30" r="2" fill="currentColor" opacity="0.6" />
@@ -316,15 +220,14 @@ const maxBar = Math.max(...deprivationBars);
               <line x1="8" y1="40" x2="40" y2="40" /><line x1="8" y1="8" x2="8" y2="40" />
             </svg>
           </div>
-          <h2 class="section-title">The public corpus</h2>
-          <p class="corpus-desc">
-            Soundings logs every question to a public, open corpus — a record
-            of what communities need to know. Questions are sanitised before
-            publication: postcodes truncated to sector, personal names redacted,
-            small charity names stripped. The corpus is published monthly under
-            CC BY 4.0 as gzipped CSV and JSON Lines.
+          <h2 class="section-title">The question bank</h2>
+          <p class="bank-desc">
+            Questions people choose to share build a public picture of what
+            communities most need to know, and where open data falls short.
+            Personal details are removed first, and the results are free to
+            reuse under CC BY 4.0.
           </p>
-          <a href="/corpus" class="corpus-link">Browse the corpus →</a>
+          <a href="/question-bank" class="bank-link">See the question bank →</a>
         </div>
       </section>
     </>
@@ -433,69 +336,10 @@ const maxBar = Math.max(...deprivationBars);
       z-index: 1;
     }
 
-    /* ─── Preview charts ─── */
-    .preview {
+    .top-questions {
       margin-bottom: var(--space-3xl);
     }
-    .preview-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: var(--space-lg);
-    }
-    .preview-card {
-      background: var(--color-surface);
-      border: 1px solid var(--color-border-light);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-sm);
-      padding: var(--space-lg);
-      transition: box-shadow 0.2s ease;
-    }
-    .preview-card:hover {
-      box-shadow: var(--shadow);
-    }
-    .preview-card-wide {
-      grid-column: 1 / -1;
-    }
-    .preview-card-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: var(--space-md);
-    }
-    .preview-card-header h3 {
-      margin: 0;
-      font-size: var(--font-size-sm);
-      font-weight: var(--font-weight-semibold);
-    }
-    .preview-card-tag {
-      font-size: var(--font-size-xs);
-      color: var(--color-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      padding: 0.15em 0.6em;
-      background: var(--color-bg);
-      border-radius: var(--radius-sm);
-    }
-    .preview-chart {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-    .preview-map {
-      max-height: 160px;
-    }
-    .preview-card-caption {
-      margin: var(--space-sm) 0 0 0;
-      font-size: var(--font-size-xs);
-      color: var(--color-muted);
-    }
-    @media (max-width: 640px) {
-      .preview-grid {
-        grid-template-columns: 1fr;
-      }
-    }
 
-    /* ─── Domains ─── */
     .section-title {
       font-size: var(--font-size-xl);
       margin-bottom: var(--space-xl);
@@ -539,12 +383,6 @@ const maxBar = Math.max(...deprivationBars);
       color: var(--color-primary);
       font-size: var(--font-size-base);
     }
-    .domain-count {
-      font-size: var(--font-size-xs);
-      color: var(--color-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
     .domain-desc {
       font-size: var(--font-size-sm);
       color: var(--color-text-light);
@@ -583,8 +421,8 @@ const maxBar = Math.max(...deprivationBars);
       font-size: var(--font-size-sm);
     }
 
-    /* ─── Corpus ─── */
-    .corpus-info {
+    /* ─── Question bank ─── */
+    .bank-info {
       background: var(--color-primary);
       border-radius: var(--radius-lg);
       padding: var(--space-3xl) var(--space-2xl);
@@ -592,29 +430,29 @@ const maxBar = Math.max(...deprivationBars);
       position: relative;
       overflow: hidden;
     }
-    .corpus-info-inner {
+    .bank-info-inner {
       max-width: 40rem;
       margin: 0 auto;
       text-align: center;
       position: relative;
       z-index: 1;
     }
-    .corpus-icon {
+    .bank-icon {
       width: 56px;
       height: 56px;
       margin: 0 auto var(--space-lg);
       color: var(--color-accent);
       opacity: 0.9;
     }
-    .corpus-info .section-title {
+    .bank-info .section-title {
       color: white;
     }
-    .corpus-desc {
+    .bank-desc {
       color: rgba(255, 255, 255, 0.85);
       line-height: var(--line-height-relaxed);
       margin-bottom: var(--space-xl);
     }
-    .corpus-link {
+    .bank-link {
       display: inline-block;
       padding: var(--space-md) var(--space-2xl);
       background: var(--color-accent);
@@ -624,7 +462,7 @@ const maxBar = Math.max(...deprivationBars);
       text-decoration: none;
       transition: background-color 0.15s ease;
     }
-    .corpus-link:hover {
+    .bank-link:hover {
       background: var(--color-accent-hover);
       color: white;
       text-decoration: none;

@@ -1,6 +1,6 @@
       import { streamAsk } from "../lib/answer_stream";
       import { rememberQuestion } from "../lib/ask_history";
-      import { marked } from "marked";
+      import { renderMarkdown } from "../lib/markdown";
       import type { ComparePlacesResponse } from "../lib/types";
 
       // Non-null assertion: the runtime `if (surface)` guard below still
@@ -64,14 +64,6 @@
             active.classList.remove("is-active");
             active.classList.add("is-done");
           }
-        }
-
-        function renderMarkdown(text: string): string {
-          // Full GitHub-flavoured markdown: headings, tables, blockquotes,
-          // ordered/unordered lists, bold/italic/code. `gfm` is on by default.
-          // `breaks` keeps single newlines as <br>, matching how the model
-          // tends to write. marked.parse is synchronous with no async tokens.
-          return marked.parse(text, { async: false, gfm: true, breaks: true }) as string;
         }
 
         // --- Block renderers -------------------------------------------------

@@ -1,0 +1,100 @@
+---
+import {
+  askedBy,
+  placesLabel,
+  supportLabel,
+  unansweredLabel,
+  type RankedQuestion,
+} from "../lib/question_bank";
+
+interface Props {
+  questions: RankedQuestion[];
+}
+const { questions } = Astro.props;
+---
+
+<ol class="question-list">
+  {questions.map((q) => (
+    <li class="question-card">
+      <p class="question-text">
+        <a href={`/ask?q=${encodeURIComponent(q.question)}`}>{q.question}</a>
+      </p>
+      <p class="question-facts">
+        <span>{askedBy(q)}</span>
+        {placesLabel(q) && <span>{placesLabel(q)}</span>}
+        {unansweredLabel(q) && <span class="unanswered">{unansweredLabel(q)}</span>}
+      </p>
+      {q.similar.length > 0 && (
+        <details>
+          <summary>Similar questions</summary>
+          <ul>{q.similar.map((text) => <li>{text}</li>)}</ul>
+        </details>
+      )}
+      <button
+        type="button"
+        class="support"
+        data-support={q.id}
+        data-count={q.supporters}
+        aria-pressed={q.supported_by_you ? "true" : "false"}
+      >
+        {supportLabel(q.supporters)}
+      </button>
+    </li>
+  ))}
+</ol>
+<p class="support-status" data-support-status role="status"></p>
+
+<script>
+  import "../scripts/question_bank_page";
+</script>
+
+<style>
+  .question-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .question-card {
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-md);
+    overflow-wrap: anywhere;
+  }
+  .question-text {
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-medium);
+    margin-bottom: var(--space-xs);
+  }
+  .question-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-md);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-light);
+    margin-bottom: var(--space-md);
+  }
+  .unanswered {
+    color: #92400e;
+    font-weight: var(--font-weight-medium);
+  }
+  details {
+    font-size: var(--font-size-sm);
+    margin-bottom: var(--space-md);
+  }
+  .support {
+    background: var(--color-surface);
+    color: var(--color-accent);
+    border: 1px solid var(--color-accent);
+    padding: var(--space-xs) var(--space-md);
+    font-size: var(--font-size-sm);
+  }
+  .support[aria-pressed="true"] {
+    background: var(--color-accent);
+    color: white;
+  }
+  .support-status:empty {
+    display: none;
+  }
+</style>
