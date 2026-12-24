@@ -49,6 +49,10 @@ function toChartPoints(points: TrendPoint[]): ChartPoint[] {
   return out;
 }
 
+// Plot sorts text labels alphabetically unless told otherwise, which puts
+// "Apr 2024-Mar 2025" before "Jan 2021-Dec 2021".
+const inGivenOrder = (points: ChartPoint[]): string[] => points.map((p) => p.period);
+
 interface CompareBarsOptions {
   width?: number;
   height?: number;
@@ -229,15 +233,16 @@ export function renderSparkline(
     height,
     marginTop: 4,
     marginRight: 4,
-    marginBottom: 18,
-    marginLeft: 28,
+    marginBottom: 4,
+    marginLeft: 4,
     style: {
       background: "transparent",
       fontSize: "10px",
       fontFamily: "system-ui, sans-serif",
     },
-    x: { type: "point", label: null, tickFormat: (d: unknown) => String(d) },
-    y: { grid: false, label: null, nice: true },
+    // Too small for readable labels; callers say the first and last in words.
+    x: { type: "point", domain: inGivenOrder(chartPoints), axis: null },
+    y: { axis: null, nice: true },
     marks: [
       Plot.line(chartPoints, { x: "period", y: "value", strokeWidth: 1.5, stroke: "#4a7c59" }),
       Plot.dot(chartPoints, { x: "period", y: "value", r: 2.5, fill: "#4a7c59" }),
@@ -351,7 +356,7 @@ export function renderTrendChart(
       fontSize: "12px",
       fontFamily: "system-ui, sans-serif",
     },
-    x: { type: "point", label: "Period", tickFormat: (d: unknown) => String(d) },
+    x: { type: "point", domain: inGivenOrder(chartPoints), label: "Period", tickFormat: (d: unknown) => String(d) },
     y: { grid: true, label: input.unit, nice: true, tickFormat: tickFmt },
     marks: [
       Plot.line(chartPoints, { x: "period", y: "value", strokeWidth: 2, stroke: PALETTE[0] }),

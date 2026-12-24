@@ -1,0 +1,36 @@
+---
+// The figures for one topic that Soundings fetches from their publisher when
+// asked. Rendered with `server:defer`, so slow publishers don't hold up the page.
+import IndicatorGrid from "./IndicatorGrid.astro";
+import MissingFigures from "./MissingFigures.astro";
+import { getPlaceProfile } from "../lib/api";
+import { loadTrends } from "../lib/profile_trends";
+import { topics, type Topic } from "../lib/figures";
+import type { Trend } from "../lib/types";
+
+interface Props {
+  placeId: string;
+  placeType: string;
+  topic: string;
+  /** Names already known to be missing, so that a topic has one list. */
+  missing: string[];
+}
+
+const { placeId, placeType, topic, missing } = Astro.props;
+const opts = { cookieHeader: Astro.request.headers.get("cookie") ?? undefined };
+
+let found: Topic | undefined;
+let trends = new Map<string, Trend>();
+let failed = false;
+try {
+  const profile = await getPlaceProfile(placeId, [topic], { ...opts, sourceMode: "live" });
+  [found] = topics({ ...profile, not_requested: [] });
+  trends = await loadTrends(placeId, found?.indicators ?? [], opts);
+} catch {
+  failed = true;
+}
+---
+
+<IndicatorGrid indicators={found?.indicators ?? []} placeType={placeType} trends={trends} />
+{failed && <p>Some figures couldn't be fetched just now. Reload the page to try again.</p>}
+<MissingFigures names={[...missing, ...(found?.missing ?? [])]} />

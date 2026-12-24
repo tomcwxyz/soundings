@@ -92,6 +92,10 @@ class ThreeSixtyGivingAdapter(PassthroughAdapter):
                 unit = "grants"
             caveats.append(LOCAL_INDEX_CAVEAT)
         else:
+            if not await self._has_charities_for_place(place_id):
+                # Grants are looked up by recipient, so with none known there is
+                # no answer, which is not the same as no grants.
+                return None
             grants = await self._fetch_grants_for_place(place_id)
             if indicator_key == INDICATOR_TOTAL:
                 value = sum(g["amount"] for g in grants)
@@ -99,13 +103,6 @@ class ThreeSixtyGivingAdapter(PassthroughAdapter):
             else:
                 value = float(len(grants))
                 unit = "grants"
-
-            if not await self._has_charities_for_place(place_id):
-                caveats.append(
-                    "no charities registered for this place in data.organisation — "
-                    "CC loader hasn't run for this LTLA yet, or the place lies "
-                    "outside England and Wales"
-                )
 
         source_ref = await self._build_source_ref(retrieved_at=self._now(), cache_status="cached")
         return IndicatorValue(

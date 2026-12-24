@@ -45,6 +45,14 @@ interface RequestOptions {
   cookieHeader?: string;
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(path: string, response: Response) {
+    super(`${path} ${response.status} ${response.statusText}`);
+    this.status = response.status;
+  }
+}
+
 async function postJSON<T>(
   path: string,
   body: unknown,
@@ -68,7 +76,7 @@ async function postJSON<T>(
     credentials: "include",
   });
   if (!response.ok) {
-    throw new Error(`${path} ${response.status} ${response.statusText}`);
+    throw new ApiError(path, response);
   }
   return (await response.json()) as T;
 }
@@ -88,12 +96,12 @@ export async function findPlace(
 
 export async function getPlaceProfile(
   placeId: string,
-  include: string[] = ["population", "deprivation"],
-  opts: { cookieHeader?: string } = {},
+  include: string[] = [],
+  opts: { sourceMode?: "all" | "stored" | "live"; cookieHeader?: string } = {},
 ): Promise<PlaceProfile> {
   return postJSON<PlaceProfile>(
     "/v1/tools/get_place_profile",
-    { place_id: placeId, include },
+    { place_id: placeId, include, source_mode: opts.sourceMode },
     opts,
   );
 }

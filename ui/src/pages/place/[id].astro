@@ -1,151 +1,205 @@
 ---
 import Base from "../../layouts/Base.astro";
 import AskBox from "../../components/AskBox.astro";
-import DomainSection from "../../components/DomainSection.astro";
 import CivilSocietyPanel from "../../components/CivilSocietyPanel.astro";
-import ObservationsPanel from "../../components/ObservationsPanel.astro";
-import SourceCitations from "../../components/SourceCitations.astro";
 import DataPanel from "../../components/DataPanel.astro";
-import { getPlaceProfile, getTrend } from "../../lib/api";
-import { domainOf } from "../../lib/indicator_display";
-import type {
-  IndicatorValue,
-  PlaceProfile,
-  SourceRef,
-  TrendPoint,
-} from "../../lib/types";
+import IndicatorGrid from "../../components/IndicatorGrid.astro";
+import LiveFigures from "../../components/LiveFigures.astro";
+import MissingFigures from "../../components/MissingFigures.astro";
+import ObservationsPanel from "../../components/ObservationsPanel.astro";
+import { ApiError, getPlaceProfile } from "../../lib/api";
+import {
+  describeFigure,
+  describeRank,
+  describeTypical,
+  standouts,
+  topics,
+} from "../../lib/figures";
+import { placeKind } from "../../lib/place";
+import { loadTrends } from "../../lib/profile_trends";
+import type { PlaceProfile, Trend } from "../../lib/types";
 
 export const prerender = false;
 
 const placeId = decodeURIComponent(Astro.params.id ?? "");
-const cookieHeader = Astro.request.headers.get("cookie") ?? undefined;
+const opts = { cookieHeader: Astro.request.headers.get("cookie") ?? undefined };
 
-const include = ["population", "deprivation"];
 let profile: PlaceProfile | null = null;
-let error: string | null = null;
+let trends = new Map<string, Trend>();
+let unknownPlace = false;
 
-if (placeId) {
-  try {
-    profile = await getPlaceProfile(placeId, include, { cookieHeader });
-  } catch (err) {
-    error = err instanceof Error ? err.message : String(err);
-  }
+try {
+  profile = await getPlaceProfile(placeId, [], { ...opts, sourceMode: "stored" });
+  trends = await loadTrends(placeId, profile.indicators, opts);
+} catch (err) {
+  unknownPlace = err instanceof ApiError && err.status === 404;
+  Astro.response.status = unknownPlace ? 404 : 502;
 }
 
-function groupByDomain(rows: IndicatorValue[]): Map<string, IndicatorValue[]> {
-  const out = new Map<string, IndicatorValue[]>();
-  for (const row of rows) {
-    const domain = domainOf(row.indicator);
-    const list = out.get(domain) ?? [];
-    list.push(row);
-    out.set(domain, list);
-  }
-  return out;
-}
-
-// Fan out trend requests for every indicator on the profile in parallel.
-// The server returns `trend: null` cheaply when no series is available
-// (loader-mode indicators with empty data.trend_point, passthrough
-// indicators without a series), so a redundant request isn't expensive.
-async function loadTrends(
-  placeId: string,
-  rows: IndicatorValue[],
-  cookieHeader: string | undefined,
-): Promise<Map<string, TrendPoint[]>> {
-  const out = new Map<string, TrendPoint[]>();
-  const settled = await Promise.allSettled(
-    rows.map((row) =>
-      getTrend(placeId, row.indicator, { cookieHeader }).then((response) => ({
-        indicator: row.indicator,
-        trend: response.trend,
-      })),
-    ),
-  );
-  for (const result of settled) {
-    if (result.status !== "fulfilled" || result.value.trend === null) {
-      continue;
-    }
-    out.set(result.value.indicator, result.value.trend.points);
-  }
-  return out;
-}
-
-const grouped = profile ? groupByDomain(profile.indicators) : new Map();
-const trendsByIndicator: Map<string, TrendPoint[]> = profile
-  ? await loadTrends(profile.place.id, profile.indicators, cookieHeader)
-  : new Map();
-const sources: SourceRef[] = profile
-  ? profile.indicators.map((row) => row.source)
-  : [];
+const place = profile?.place;
+const all = profile ? topics(profile) : [];
+const shown = all.filter((t) => t.indicators.length > 0 || t.live);
+const empty = all.filter((t) => !shown.includes(t));
+const unusual = profile ? standouts(profile.indicators) : [];
 ---
 
-<Base title={profile ? profile.place.name : placeId}>
-  <AskBox placeId={profile?.place.id ?? placeId} placeName={profile?.place.name ?? placeId} />
-
-  {error && (
-    <p class="error">Couldn't load profile: {error}</p>
+<Base title={place?.name ?? (unknownPlace ? "Place not found" : "Place")}>
+  {!profile && (
+    <section>
+      <h1>{unknownPlace ? "We don't know that place" : "We couldn't load this place"}</h1>
+      <p>
+        {unknownPlace
+          ? "The link may be out of date. "
+          : "Something went wrong at our end. Try again in a minute, or "}
+        <a href="/">{unknownPlace ? "Search for a place" : "search for another place"}</a>.
+      </p>
+    </section>
   )}
 
-  {profile && (
+  {profile && place && (
     <>
       <header class="place-header">
-        <h2>{profile.place.name}</h2>
-        <p class="place-type">{profile.place.type} · <code>{profile.place.id}</code></p>
+        <h1>{place.name}</h1>
+        <p class="place-kind">
+          {placeKind({ type: place.type })}
+          {place.within && (
+            <> in <a href={`/place/${encodeURIComponent(place.within.id)}`}>{place.within.name}</a></>
+          )}
+        </p>
       </header>
 
-      {profile.indicators.length === 0 ? (
-        <p>No indicators available for this place yet.</p>
-      ) : (
-        [...grouped.entries()].map(([domain, indicators]) => (
-          <DomainSection
-            title={domain}
-            indicators={indicators}
-            trends={trendsByIndicator}
-          />
-        ))
+      <AskBox placeId={place.id} placeName={place.name} />
+
+      {unusual.length > 0 && (
+        <section class="standouts">
+          <h2>What stands out</h2>
+          <p class="note">
+            Where {place.name} differs most from similar places. This only covers figures Soundings
+            already holds.
+          </p>
+          <ul>
+            {unusual.map((row) => (
+              <li>
+                <span class="figure">{describeFigure(row.value ?? 0, row.unit).figure}</span>
+                <span>
+                  <strong>{row.label}</strong>
+                  <span class="comparison">
+                    {describeRank(row.peer_comparison, row.unit, place.type)}.{" "}
+                    {describeTypical(row.peer_comparison, row.unit, place.type)}.
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      <SourceCitations sources={sources} />
+      <nav aria-label="Topics on this page">
+        {shown.map((t) => <a href={`#${t.key}`}>{t.title}</a>)}
+        <a href="#observations">Local observations</a>
+      </nav>
+
+      {shown.map((t) => (
+        <section id={t.key} class="topic">
+          <h2>{t.title}</h2>
+          <IndicatorGrid indicators={t.indicators} placeType={place.type} trends={trends} />
+          {t.live ? (
+            <LiveFigures
+              server:defer
+              placeId={place.id}
+              placeType={place.type}
+              topic={t.key}
+              missing={t.missing}
+            >
+              <p slot="fallback" class="note" role="status">
+                Fetching {t.indicators.length > 0 ? "more" : "the latest"} figures…
+              </p>
+            </LiveFigures>
+          ) : (
+            <MissingFigures names={t.missing} />
+          )}
+        </section>
+      ))}
+
+      {empty.length > 0 && (
+        <p class="note">Nothing yet for this place on: {empty.map((t) => t.title).join("; ")}.</p>
+      )}
+
+      <CivilSocietyPanel placeId={place.id} cookieHeader={opts.cookieHeader} />
+
+      <div id="observations">
+        <ObservationsPanel summary={profile.observations_summary} placeId={place.id} />
+      </div>
 
       <DataPanel
         toolName="get_place_profile"
-        request={{ place_id: profile.place.id, include }}
+        request={{ place_id: place.id, include: [], source_mode: "stored" }}
         response={profile}
       />
-
-      <CivilSocietyPanel placeId={profile.place.id} cookieHeader={cookieHeader} />
-
-      <ObservationsPanel summary={profile.observations_summary} placeId={profile.place.id} />
     </>
   )}
-
-  <style>
-    .place-header {
-      margin-bottom: var(--space-xl);
-      padding-bottom: var(--space-lg);
-      border-bottom: 1px solid var(--color-border);
-    }
-    .place-header h2 {
-      margin: 0 0 var(--space-xs) 0;
-      font-size: var(--font-size-2xl);
-    }
-    .place-type {
-      color: var(--color-muted);
-      margin: 0;
-      font-size: var(--font-size-sm);
-    }
-    .place-type code {
-      font-family: var(--font-sans);
-      font-size: var(--font-size-xs);
-      background: var(--color-bg);
-      padding: var(--space-xs) var(--space-sm);
-      border-radius: var(--radius-sm);
-    }
-    .error {
-      background: #fee2e2;
-      color: #991b1b;
-      padding: var(--space-lg);
-      border-radius: var(--radius);
-    }
-  </style>
 </Base>
+
+<style>
+  .place-header {
+    margin-bottom: var(--space-lg);
+  }
+  .place-header h1 {
+    margin: 0;
+  }
+  .place-kind {
+    margin: 0;
+    color: var(--color-muted);
+  }
+  .place-kind::first-letter {
+    text-transform: uppercase;
+  }
+  .note {
+    font-size: var(--font-size-sm);
+    color: var(--color-muted);
+  }
+  .standouts {
+    margin: var(--space-xl) 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 4px solid var(--color-accent);
+    border-radius: var(--radius);
+  }
+  .standouts h2 {
+    margin-bottom: var(--space-xs);
+  }
+  .standouts ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .standouts li {
+    display: grid;
+    grid-template-columns: 6rem 1fr;
+    gap: var(--space-md);
+    align-items: baseline;
+    padding: var(--space-sm) 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .figure {
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+  .comparison {
+    display: block;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-light);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-md);
+    font-size: var(--font-size-sm);
+  }
+  .topic {
+    margin: var(--space-xl) 0;
+    scroll-margin-top: var(--space-md);
+  }
+</style>

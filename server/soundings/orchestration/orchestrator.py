@@ -117,6 +117,8 @@ class IndicatorOrchestrator:
         *,
         timeout: float = DEFAULT_TIMEOUT,
     ) -> OrchestrationResult:
+        if not indicator_keys:
+            return OrchestrationResult(values=[], sources=[], caveats=[], partial=False)
         # Harvest each adapter independently so a single slow source (e.g. a
         # live OSM/OpenAQ call) can't poison the whole batch. Wrapping the
         # entire gather in one wait_for used to mark EVERY indicator —
@@ -570,7 +572,10 @@ class IndicatorOrchestrator:
                 period_to=period_to,
             )
         else:
-            trend = await adapter.fetch_trend(indicator_key, place_id, period_from, period_to)
+            try:
+                trend = await adapter.fetch_trend(indicator_key, place_id, period_from, period_to)
+            except NotImplementedError:  # the source only publishes current figures
+                trend = None
 
         if trend is None:
             return GetTrendResult(

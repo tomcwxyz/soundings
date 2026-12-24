@@ -10,7 +10,13 @@ from soundings.adapters.ons_mid_year_estimates.adapter import OnsMidYearEstimate
 from soundings.db.engine import get_engine
 from soundings.orchestration.orchestrator import IndicatorOrchestrator
 from soundings.orchestration.registry import AdapterRegistry
-from soundings.tools.get_place_profile import GetPlaceProfileInput, get_place_profile
+from soundings.tools.get_place_profile import (
+    GetPlaceProfileInput,
+    GetPlaceProfileOutput,
+    PeerComparison,
+    _covers,
+    get_place_profile,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -254,3 +260,104 @@ async def test_benchmark_ignores_other_years() -> None:
     )
 
     assert result.indicators[0].benchmark_percentile == 50.0
+
+
+async def _bench_profile(**options: object) -> GetPlaceProfileOutput:
+    engine = get_engine()
+    registry = AdapterRegistry(engine)
+    registry.register("benchmark_test.source", _BenchmarkTestAdapter)
+    return await get_place_profile(
+        GetPlaceProfileInput.model_validate(
+            {"place_id": "ltla24:E06BENCH", "include": ["benchmark_test"]} | options
+        ),
+        IndicatorOrchestrator(engine, registry),
+        engine,
+    )
+
+
+async def _run(sql: str) -> None:
+    async with get_engine().begin() as conn:
+        await conn.execute(text(sql))
+
+
+async def test_profile_explains_each_figure_and_compares_it() -> None:
+    await _seed_benchmark_universe(
+        queried_value=20, peer_values=[10, 20, 30, 41], region_value=9999, higher_is="worse"
+    )
+    await _run(
+        "UPDATE catalogue.indicator SET label = 'Plain name', description = 'What it is.', "
+        """caveats = '["series_break: Counted differently since 2020."]'::jsonb """
+        "WHERE key = 'benchmark_test.metric'"
+    )
+    [figure] = (await _bench_profile()).indicators
+    assert (figure.label, figure.description) == ("Plain name", "What it is.")
+    assert figure.notes == ["Counted differently since 2020."]
+    # A tie is neither below nor above.
+    assert figure.peer_comparison == PeerComparison(peers=4, below=1, above=2, median=25)
+
+
+async def test_profile_lists_what_is_missing_for_this_place_only() -> None:
+    await _seed_benchmark_universe(
+        queried_value=20, peer_values=[], region_value=1, higher_is="worse"
+    )
+    await _run(
+        "INSERT INTO catalogue.indicator "
+        "(key, label, unit, source_id, available_at, caveats, related_keys) "
+        "SELECT 'benchmark_test.' || k, k, 'unit', source_id, a, '[]', ARRAY[]::varchar[] "
+        "FROM catalogue.indicator, (VALUES ('absent', ARRAY['ltla24']), "
+        "('neighbourhood_only', ARRAY['lsoa21'])) AS v(k, a) WHERE key = 'benchmark_test.metric'"
+    )
+    result = await _bench_profile()
+    assert [m.label for m in result.missing] == ["absent"]
+    assert not any("neighbourhood_only" in c for c in result.caveats)
+    # Asked for by name, it says why there is no value.
+    named = await _bench_profile(include=["benchmark_test.neighbourhood_only"])
+    assert "INDICATOR_NOT_AVAILABLE_AT_LEVEL" in named.caveats[0]
+
+
+async def test_profile_can_leave_out_slow_live_sources() -> None:
+    await _seed_benchmark_universe(
+        queried_value=20, peer_values=[], region_value=1, higher_is="worse"
+    )
+    assert (await _bench_profile(source_mode="stored")).indicators
+    live = await _bench_profile(source_mode="live")
+    assert live.indicators == [] and live.missing == []
+    assert [n.indicator for n in live.not_requested] == ["benchmark_test.metric"]
+
+
+async def test_profile_says_where_the_place_is() -> None:
+    await _seed_benchmark_universe(
+        queried_value=20, peer_values=[], region_value=1, higher_is="worse"
+    )
+    assert (await _bench_profile()).place.within is None
+    await _run(
+        "INSERT INTO geography.place (id, type, code, name) VALUES "
+        "('utla24:E06BENCH', 'utla24', 'E06BENCH', 'Queried Place'), "
+        "('region:E12000001', 'region', 'E12000001', 'North East'), "
+        "('country:E92000001', 'country', 'E92000001', 'England')"
+    )
+    await _run(
+        "INSERT INTO geography.place_hierarchy (child_id, parent_id) VALUES "
+        "('ltla24:E06BENCH', 'country:E92000001'), ('ltla24:E06BENCH', 'region:E12000001'), "
+        "('ltla24:E06BENCH', 'utla24:E06BENCH')"
+    )
+    within = (await _bench_profile()).place.within
+    assert within is not None and within.name == "North East"
+
+
+@pytest.mark.parametrize(
+    ("source_id", "place_id", "expected"),
+    [
+        ("oscr", "ltla24:E06000004", False),
+        ("oscr", "ltla24:S12000036", True),
+        ("gov_wales.wimd2025", "lsoa21:E01000001", False),
+        ("mhclg.imd2025", "lsoa21:W01000001", False),
+        # Nothing else covers these places, so say it is missing.
+        ("mhclg.imd2025", "ltla24:S12000036", True),
+        ("sport_england", "ltla24:W06000015", True),
+    ],
+)
+def test_other_nations_equivalents_are_not_missing(
+    source_id: str, place_id: str, expected: bool
+) -> None:
+    assert _covers(source_id, place_id) is expected

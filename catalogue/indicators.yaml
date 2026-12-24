@@ -276,7 +276,7 @@ indicators:
   # ---------------------------------------------------------------------------
 
   - key: deprivation.imd.score
-    label: "Index of Multiple Deprivation 2025 score"
+    label: "Overall deprivation score (IMD 2025)"
     description: "Combined IMD 2025 score. Higher score indicates greater relative deprivation."
     unit: "score"
     higher_is: "worse"
@@ -293,7 +293,7 @@ indicators:
       - "deprivation.imd.health_score"
 
   - key: deprivation.imd.decile
-    label: "Index of Multiple Deprivation 2025 decile"
+    label: "Overall deprivation decile (IMD 2025)"
     description: "Decile of the IMD 2025 score, where 1 = most deprived 10% nationally and 10 = least deprived."
     unit: "decile (1-10)"
     higher_is: "better"
@@ -305,7 +305,7 @@ indicators:
       - "series_break: IoD 2025 changes datasets and methodology versus IoD 2019. Direct comparison across editions is not recommended."
 
   - key: deprivation.imd.income_score
-    label: "IMD 2025 Income Deprivation domain score"
+    label: "People on low incomes (IMD 2025)"
     description: "Proportion of the population experiencing deprivation related to low income."
     unit: "proportion"
     higher_is: "worse"
@@ -316,7 +316,7 @@ indicators:
       - "series_break: IoD 2025 changes datasets and methodology versus IoD 2019. Direct comparison across editions is not recommended."
 
   - key: deprivation.imd.employment_score
-    label: "IMD 2025 Employment Deprivation domain score"
+    label: "People shut out of work (IMD 2025)"
     description: "Proportion of the working-age population involuntarily excluded from the labour market."
     unit: "proportion"
     higher_is: "worse"
@@ -327,8 +327,8 @@ indicators:
       - "series_break: IoD 2025 changes datasets and methodology versus IoD 2019. Direct comparison across editions is not recommended."
 
   - key: deprivation.imd.health_score
-    label: "IMD 2025 Health Deprivation and Disability domain score"
-    description: "Risk of premature death and impairment of quality of life through poor physical or mental health."
+    label: "Poor health and disability score (IMD 2025)"
+    description: "Risk of premature death and impairment of quality of life through poor physical or mental health. Higher means worse."
     unit: "score"
     higher_is: "worse"
     source_id: "mhclg.imd2025"
@@ -338,8 +338,8 @@ indicators:
       - "series_break: IoD 2025 changes datasets and methodology versus IoD 2019. Direct comparison across editions is not recommended."
 
   - key: deprivation.imd.education_score
-    label: "IMD 2025 Education, Skills and Training domain score"
-    description: "Lack of attainment and skills among the local population."
+    label: "Lack of education and skills score (IMD 2025)"
+    description: "Lack of attainment and skills among the local population. Higher means worse."
     unit: "score"
     higher_is: "worse"
     source_id: "mhclg.imd2025"
@@ -349,7 +349,7 @@ indicators:
       - "series_break: IoD 2025 changes datasets and methodology versus IoD 2019. Direct comparison across editions is not recommended."
 
   - key: deprivation.idaci
-    label: "Income Deprivation Affecting Children Index (IDACI) 2025"
+    label: "Children in low-income families (IDACI 2025)"
     description: "Proportion of children aged 0–15 living in income-deprived families."
     unit: "proportion"
     higher_is: "worse"
@@ -360,7 +360,7 @@ indicators:
       - "series_break: IoD 2025 changes datasets and methodology versus IoD 2019. Direct comparison across editions is not recommended."
 
   - key: deprivation.idaopi
-    label: "Income Deprivation Affecting Older People Index (IDAOPI) 2025"
+    label: "Older people on low incomes (IDAOPI 2025)"
     description: "Proportion of those aged 60+ living in income-deprived households."
     unit: "proportion"
     higher_is: "worse"

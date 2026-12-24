@@ -1,0 +1,19 @@
+---
+interface Props {
+  names: string[];
+}
+
+const { names } = Astro.props;
+---
+
+{names.length > 0 && (
+  <p class="missing-figures">Not available for this place at the moment: {names.join("; ")}.</p>
+)}
+
+<style>
+  .missing-figures {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-muted);
+  }
+</style>

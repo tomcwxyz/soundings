@@ -58,6 +58,17 @@ describe("renderSparkline", () => {
   it("returns an empty string for an empty series", () => {
     expect(renderSparkline([])).toBe("");
   });
+
+  it("draws points in the order given, not alphabetically", () => {
+    const rolling = ["Jan 2023-Dec 2023", "Apr 2023-Mar 2024", "Jan 2024-Dec 2024"].map(
+      (period, i) => ({ period, value: i }),
+    );
+    for (const svg of [renderSparkline(rolling), renderTrendChart({ points: rolling, unit: "x" })]) {
+      const xs = [...svg.matchAll(/<circle[^>]* cx="([\d.]+)"/g)].map((m) => Number(m[1]));
+      expect(xs).toHaveLength(3);
+      expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    }
+  });
 });
 
 describe("renderSparkline — responsive sizing", () => {

@@ -92,6 +92,14 @@ async def test_fetch_indicator_counts_in_boundary_only() -> None:
     assert iv.source.source_id == "givefood"
 
 
+async def test_a_place_without_a_boundary_has_no_count_rather_than_zero() -> None:
+    await _seed_place()
+    async with get_engine().begin() as conn:
+        await conn.execute(text("UPDATE geography.place SET geom = NULL"))
+    adapter = GiveFoodAdapter(get_engine(), client=_FakeClient(_ROWS))
+    assert await adapter.fetch_indicator(FOOD_BANKS_INDICATOR, "ltla24:FB1", None) is None
+
+
 async def test_fetch_indicator_unknown_indicator_returns_none() -> None:
     await _seed_place()
     adapter = GiveFoodAdapter(get_engine(), client=_FakeClient(_ROWS))
