@@ -130,6 +130,8 @@ export interface PlaceProfile {
   indicators: ProfileIndicator[];
   /** Published for this type of place, but not for this one. */
   missing: IndicatorName[];
+  /** Not fetched this time: the source gave an error or took too long. */
+  failed: IndicatorName[];
   /** Left out because of the source_mode asked for. */
   not_requested: IndicatorName[];
   observations_summary: ObservationSummary | null;

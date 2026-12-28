@@ -9,7 +9,7 @@ import type {
 } from "./types";
 
 /** Topics in the order people meet them, by the first part of the indicator key. */
-const TOPICS: Record<string, string> = {
+export const TOPICS: Record<string, string> = {
   population: "People",
   deprivation: "Deprivation",
   economy: "Work and money",
@@ -37,7 +37,7 @@ const PLURALS: Record<string, string> = {
   iz22: "neighbourhoods",
 };
 
-const SINGULARS: Record<string, string> = {
+export const SINGULARS: Record<string, string> = {
   ltla24: "council",
   utla24: "upper-tier council",
   region: "region",
@@ -47,7 +47,7 @@ const SINGULARS: Record<string, string> = {
 };
 
 /** Totals mostly say how big a place is, so they never "stand out". */
-const TOTALS = [
+export const TOTALS = [
   "people",
   "people per km²",
   "households",
@@ -67,7 +67,7 @@ const LEADS = [
   "food.ppfi.overall_decile",
 ];
 
-const topicOf = (indicator: string): string => indicator.split(".")[0] ?? indicator;
+export const topicOf = (indicator: string): string => indicator.split(".")[0] ?? indicator;
 
 function number(value: number, decimals = 1): string {
   return value.toLocaleString("en-GB", { maximumFractionDigits: decimals });
@@ -129,7 +129,7 @@ function ordinal(n: number): string {
 }
 
 /** Deciles and ranks already say how a place compares. */
-const isRelative = (unit: string): boolean => unit.startsWith("decile") || unit === "rank";
+export const isRelative = (unit: string): boolean => unit.startsWith("decile") || unit === "rank";
 
 const share = (part: number, whole: number): number => Math.floor((part / whole) * 100);
 
@@ -213,12 +213,14 @@ export interface Topic {
   indicators: ProfileIndicator[];
   /** Names of figures that exist for this type of place, but not this one. */
   missing: string[];
+  /** Names of figures that couldn't be fetched this time. */
+  failed: string[];
   /** Some figures still have to be fetched from their publisher. */
   live: boolean;
 }
 
 export function topics(
-  profile: Pick<PlaceProfile, "indicators" | "missing" | "not_requested">,
+  profile: Pick<PlaceProfile, "indicators" | "missing" | "failed" | "not_requested">,
 ): Topic[] {
   const found = new Map<string, Topic>();
   const topic = (indicator: string): Topic => {
@@ -226,7 +228,7 @@ export function topics(
     let entry = found.get(key);
     if (!entry) {
       const title = TOPICS[key] ?? key.replaceAll("_", " ");
-      entry = { key, title, indicators: [], missing: [], live: false };
+      entry = { key, title, indicators: [], missing: [], failed: [], live: false };
       found.set(key, entry);
     }
     return entry;
@@ -236,6 +238,7 @@ export function topics(
     if (row.value !== null && row.unit !== "rank") topic(row.indicator).indicators.push(row);
   }
   for (const row of profile.missing) topic(row.indicator).missing.push(row.label);
+  for (const row of profile.failed) topic(row.indicator).failed.push(row.label);
   for (const row of profile.not_requested) topic(row.indicator).live = true;
   const isLead = (row: ProfileIndicator) => Number(LEADS.includes(row.indicator));
   for (const entry of found.values()) {

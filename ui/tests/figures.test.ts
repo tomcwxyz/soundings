@@ -154,6 +154,7 @@ describe("topics()", () => {
     const [people] = topics({
       indicators: [row("population.age_structure.over_65"), row("population.total")],
       missing: [],
+      failed: [],
       not_requested: [],
     });
     expect(people!.indicators[0]!.indicator).toBe("population.total");
@@ -171,6 +172,7 @@ describe("topics()", () => {
         { indicator: "crime.b", label: "Burglary" },
         { indicator: "sport.a", label: "Active adults" },
       ],
+      failed: [],
       not_requested: [{ indicator: "economy.a", label: "Employment" }],
     });
     expect(result.map((t) => [t.title, t.indicators.length, t.live])).toEqual([

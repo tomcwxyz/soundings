@@ -197,8 +197,7 @@ function init(): void {
         "/compare?places=" +
         encodeURIComponent(comparisonIds().join(",")) +
         "&indicators=" +
-        encodeURIComponent(indicatorSel!.value) +
-        "&basis=absolute";
+        encodeURIComponent(indicatorSel!.value);
       compare.textContent = "Compare selected →";
       actions.appendChild(compare);
 

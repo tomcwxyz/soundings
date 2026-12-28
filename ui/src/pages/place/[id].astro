@@ -68,6 +68,10 @@ const unusual = profile ? standouts(profile.indicators) : [];
         </p>
       </header>
 
+      <p class="compare-link">
+        <a href={`/compare?places=${encodeURIComponent(place.id)}`}>Compare with another place</a>
+      </p>
+
       <AskBox placeId={place.id} placeName={place.name} />
 
       {unusual.length > 0 && (
@@ -116,7 +120,7 @@ const unusual = profile ? standouts(profile.indicators) : [];
               </p>
             </LiveFigures>
           ) : (
-            <MissingFigures names={t.missing} />
+            <MissingFigures names={t.missing} failed={t.failed} />
           )}
         </section>
       ))}

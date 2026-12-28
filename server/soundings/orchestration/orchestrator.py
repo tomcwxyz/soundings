@@ -56,6 +56,8 @@ class OrchestrationResult:
     sources: list[SourceRef] = field(default_factory=list)
     caveats: list[str] = field(default_factory=list)
     partial: bool = False
+    # Asked for, but the source gave an error or took too long: worth trying again.
+    failed: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -146,11 +148,14 @@ class IndicatorOrchestrator:
         values: list[IndicatorValue] = []
         caveats: list[str] = []
         partial = False
+        failed: list[str] = []
 
         for indicator_key, outcome in zip(indicator_keys, outcomes, strict=True):
             if isinstance(outcome, BaseException):
                 partial = True
                 caveats.append(self._caveat_for_failure(indicator_key, outcome))
+                if not isinstance(outcome, OrchestrationError | IndicatorNotRegisteredError):
+                    failed.append(indicator_key)
                 continue
             if outcome is None:
                 partial = True
@@ -163,6 +168,7 @@ class IndicatorOrchestrator:
             sources=self._dedup_sources([v.source for v in values]),
             caveats=caveats,
             partial=partial,
+            failed=failed,
         )
 
     async def _fetch_one(

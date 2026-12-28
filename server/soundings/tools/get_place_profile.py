@@ -72,6 +72,8 @@ class GetPlaceProfileOutput(BaseModel):
     indicators: list[ProfileIndicator] = Field(default_factory=list)
     # Published for this type of place, but not for this one.
     missing: list[IndicatorName] = Field(default_factory=list)
+    # Not fetched this time: the source gave an error or took too long.
+    failed: list[IndicatorName] = Field(default_factory=list)
     # Left out because of source_mode.
     not_requested: list[IndicatorName] = Field(default_factory=list)
     sources: list[SourceRef] = Field(default_factory=list)
@@ -118,9 +120,11 @@ async def get_place_profile(
             IndicatorName(indicator=key, label=meta.label)
             for key, meta in wanted.items()
             if key not in found
+            and key not in result.failed
             and header.type in meta.available_at
             and _covers(meta.source_id, header.id)
         ],
+        failed=[IndicatorName(indicator=key, label=wanted[key].label) for key in result.failed],
         not_requested=[
             IndicatorName(indicator=key, label=meta.label)
             for key, meta in matching.items()

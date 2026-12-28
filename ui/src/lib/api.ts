@@ -12,8 +12,6 @@
 import type { QuestionView, RankedQuestion } from "./question_bank";
 import type {
   CivilSocietyProfile,
-  ComparePlacesResponse,
-  ComparisonBasis,
   ConsentLevel,
   ConsentResponse,
   FeedbackResponse,
@@ -116,30 +114,6 @@ export async function getIndicators(
     { place_id: placeId, indicators },
     opts,
   );
-}
-
-export async function comparePlaces(
-  placeIds: string[],
-  indicators: string[],
-  opts: {
-    basis?: ComparisonBasis;
-    period?: string | null;
-    cookieHeader?: string;
-  } = {},
-): Promise<ComparePlacesResponse> {
-  const body: Record<string, unknown> = {
-    place_ids: placeIds,
-    indicators,
-  };
-  if (opts.basis !== undefined) {
-    body.comparison_basis = opts.basis;
-  }
-  if (opts.period !== undefined && opts.period !== null) {
-    body.period = opts.period;
-  }
-  return postJSON<ComparePlacesResponse>("/v1/tools/compare_places", body, {
-    cookieHeader: opts.cookieHeader,
-  });
 }
 
 export async function getTrend(

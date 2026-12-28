@@ -33,4 +33,4 @@ try {
 
 <IndicatorGrid indicators={found?.indicators ?? []} placeType={placeType} trends={trends} />
 {failed && <p>Some figures couldn't be fetched just now. Reload the page to try again.</p>}
-<MissingFigures names={[...missing, ...(found?.missing ?? [])]} />
+<MissingFigures names={[...missing, ...(found?.missing ?? [])]} failed={found?.failed ?? []} />

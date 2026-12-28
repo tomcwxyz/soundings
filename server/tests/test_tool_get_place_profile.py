@@ -315,6 +315,26 @@ async def test_profile_lists_what_is_missing_for_this_place_only() -> None:
     assert "INDICATOR_NOT_AVAILABLE_AT_LEVEL" in named.caveats[0]
 
 
+async def test_a_source_that_fails_is_not_reported_as_having_no_figure() -> None:
+    await _seed_benchmark_universe(
+        queried_value=20, peer_values=[], region_value=1, higher_is="worse"
+    )
+
+    class _Broken(_BenchmarkTestAdapter):
+        async def fetch_indicator(self, *args: object, **kwargs: object) -> None:
+            raise RuntimeError("upstream is down")
+
+    registry = AdapterRegistry(get_engine())
+    registry.register("benchmark_test.source", _Broken)
+    result = await get_place_profile(
+        GetPlaceProfileInput(place_id="ltla24:E06BENCH", include=["benchmark_test"]),
+        IndicatorOrchestrator(get_engine(), registry),
+        get_engine(),
+    )
+    assert [f.indicator for f in result.failed] == ["benchmark_test.metric"]
+    assert result.missing == []
+
+
 async def test_profile_can_leave_out_slow_live_sources() -> None:
     await _seed_benchmark_universe(
         queried_value=20, peer_values=[], region_value=1, higher_is="worse"

@@ -1,0 +1,38 @@
+---
+// One topic's figures that are fetched from their publisher when asked. Rendered
+// with `server:defer`, so slow publishers don't hold up the Compare page.
+import ComparedFigures from "./ComparedFigures.astro";
+import MissingFigures from "./MissingFigures.astro";
+import { getPlaceProfile } from "../lib/api";
+import { compareTopics, type ComparedPlace, type ComparedTopic } from "../lib/compare";
+
+interface Props {
+  places: ComparedPlace[];
+  topic: string;
+  /** Exact figures to fetch, or the whole topic if there are none. */
+  indicators: string[];
+  missing: string[];
+}
+
+const { places, topic, indicators, missing } = Astro.props;
+const cookieHeader = Astro.request.headers.get("cookie") ?? undefined;
+const include = indicators.length > 0 ? indicators : [topic];
+
+let found: ComparedTopic | undefined;
+let failed = false;
+try {
+  const profiles = await Promise.all(
+    places.map((p) => getPlaceProfile(p.id, include, { cookieHeader, sourceMode: "live" })),
+  );
+  [found] = compareTopics(
+    places,
+    profiles.map((p) => ({ ...p, not_requested: [] })),
+  );
+} catch {
+  failed = true;
+}
+---
+
+<ComparedFigures figures={found?.figures ?? []} />
+{failed && <p>Some figures couldn't be fetched just now. Reload the page to try again.</p>}
+<MissingFigures names={[...missing, ...(found?.missing ?? [])]} failed={found?.failed ?? []} several />

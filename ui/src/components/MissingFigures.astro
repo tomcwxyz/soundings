@@ -1,18 +1,28 @@
 ---
 interface Props {
   names: string[];
+  /** Figures that a publisher didn't return in time, or at all. */
+  failed: string[];
+  several?: boolean;
 }
 
-const { names } = Astro.props;
+const { names, failed, several = false } = Astro.props;
 ---
 
+{failed.length > 0 && (
+  <p class="missing-figures">
+    Couldn't be fetched just now, so try reloading in a minute: {failed.join("; ")}.
+  </p>
+)}
 {names.length > 0 && (
-  <p class="missing-figures">Not available for this place at the moment: {names.join("; ")}.</p>
+  <p class="missing-figures">
+    No figure for {several ? "these places" : "this place"}: {names.join("; ")}.
+  </p>
 )}
 
 <style>
   .missing-figures {
-    margin: 0;
+    margin: 0 0 var(--space-xs);
     font-size: var(--font-size-sm);
     color: var(--color-muted);
   }
