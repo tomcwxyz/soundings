@@ -27,16 +27,16 @@ BOUNDARY_LAYERS: dict[str, OgpLayer] = {
         place_type="lsoa21",
         code_field="LSOA21CD",
         name_field="LSOA21NM",
-        # ONS appends a version suffix (`_V4` at the time of this pin); update
-        # in lockstep with `docs/adr/0001-geography-data-sources.md` when ONS
-        # publishes a new revision and the old URL 400s.
-        service_name="Lower_layer_Super_Output_Areas_December_2021_Boundaries_EW_BSC_V4",
+        # ONS closed public access to the layer without `_RUC` (which adds
+        # rural/urban labels). Update in lockstep with
+        # `docs/adr/0001-geography-data-sources.md`.
+        service_name="LSOA_2021_EW_BSC_V4_RUC",
     ),
     "msoa21": OgpLayer(
         place_type="msoa21",
         code_field="MSOA21CD",
         name_field="MSOA21NM",
-        service_name="Middle_layer_Super_Output_Areas_December_2021_Boundaries_EW_BGC_V3",
+        service_name="MSOA_2021_EW_BSC_V3_RUC",
     ),
     "ltla24": OgpLayer(
         place_type="ltla24",
