@@ -7,12 +7,17 @@ in the environment unlocks higher rate limits and is forwarded as the
 """
 
 import os
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 from aiolimiter import AsyncLimiter
 
 NOMIS_HOST = "https://www.nomisweb.co.uk/api/v01"
+
+# Without a key, Nomis returns up to 25,000 rows. Ten years of 18 single ages
+# is 180 rows a place, so this many places fit with room to spare.
+PLACES_PER_REQUEST = 100
 
 
 class NomisClient:
@@ -58,3 +63,25 @@ class NomisClient:
                 if self._owns_client:
                     await client.aclose()
         return payload
+
+    async def observations_by_batch(
+        self, place_codes: list[str], *, dataset_id: str, **params: Any
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """Observations for many places, fetched up to 100 places at a time.
+
+        Nomis leaves out both places it doesn't know and those that would take
+        the answer over its size limit, without saying so. Any that don't come
+        back are asked for again, until a request brings back none of them.
+        """
+        for start in range(0, len(place_codes), PLACES_PER_REQUEST):
+            waiting = place_codes[start : start + PLACES_PER_REQUEST]
+            while waiting:
+                payload = await self.get_observations(
+                    dataset_id=dataset_id, geography=",".join(waiting), **params
+                )
+                obs: list[dict[str, Any]] = payload.get("obs", [])
+                returned = {o.get("geography", {}).get("geogcode") for o in obs}
+                if returned.isdisjoint(waiting):
+                    break
+                yield obs
+                waiting = [code for code in waiting if code not in returned]

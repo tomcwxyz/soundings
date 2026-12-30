@@ -208,6 +208,7 @@ food hygiene ratings.
 - [ ] Housing affordability — withdrawn 2026-12-23: NM_173_1 counts jobs. ONS
       publishes the ratio as a spreadsheet, so it needs its own loader.
 - [x] Ask limits — per visitor (hour and day) and a daily budget; see `.env.example`.
+- [x] Census and mid-year population loads — fetch up to 100 places per request.
 - [x] Compare page — search for up to five places by name, pick topics, and see figures side
       by side, with totals worked out per resident.
 - [x] Place page — every topic we hold, what stands out against similar places, and a

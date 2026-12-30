@@ -1,7 +1,7 @@
 """ons.census2021 loader.
 
 Same shape as the MYE loader: walks the Census-sourced indicator mappings,
-calls Nomis per (level, place), upserts into `data.indicator_value`. Only
+calls Nomis for many places at once, upserts into `data.indicator_value`. Only
 covers England + Wales — Scottish geographies silently skipped (NRS 2022
 is a separate exercise; tracked as a coverage gap caveat in the catalogue).
 """
@@ -59,12 +59,19 @@ class OnsCensus2021Loader(LoaderAdapter):
     async def _load_one(self, mapping: NomisMapping) -> int:
         rows_written = 0
         for place_type in mapping.geography_type_codes:
-            place_codes = await self._place_codes_for_type(place_type)
-            for place_code in place_codes:
-                if not place_code.startswith(("E", "W")):
-                    # Census 2021 covers England + Wales only.
-                    continue
-                obs = await self._fetch_observations(mapping, place_code)
+            # Census 2021 covers England + Wales only.
+            place_codes = [
+                code
+                for code in await self._place_codes_for_type(place_type)
+                if code.startswith(("E", "W"))
+            ]
+            async for obs in self._nomis.observations_by_batch(
+                place_codes,
+                dataset_id=mapping.dataset_id,
+                measures=mapping.measures,
+                time=mapping.period or "2021",
+                **mapping.extra_params,
+            ):
                 rows_written += await self._upsert_obs(mapping, place_type, obs)
         return rows_written
 
@@ -77,19 +84,6 @@ class OnsCensus2021Loader(LoaderAdapter):
                 params["filter"] = self._place_filter
             rows = (await conn.execute(text(sql), params)).all()
         return [r.code for r in rows]
-
-    async def _fetch_observations(
-        self, mapping: NomisMapping, place_code: str
-    ) -> list[dict[str, Any]]:
-        payload = await self._nomis.get_observations(
-            dataset_id=mapping.dataset_id,
-            geography=place_code,
-            measures=mapping.measures,
-            time=mapping.period or "2021",
-            **mapping.extra_params,
-        )
-        obs: list[dict[str, Any]] = payload.get("obs", [])
-        return obs
 
     async def _upsert_obs(
         self,
