@@ -9,7 +9,7 @@
 // `credentials: "include"` makes the session + consent cookies
 // round-trip on UI ↔ API calls.
 
-import type { QuestionView, RankedQuestion } from "./question_bank";
+import type { QuestionView, RankedQuestion, UnansweredTopic } from "./question_bank";
 import type {
   CivilSocietyProfile,
   ConsentLevel,
@@ -231,6 +231,15 @@ export async function getRankedQuestions(opts: {
   const params = new URLSearchParams({ view: opts.view });
   if (opts.limit) params.set("limit", String(opts.limit));
   return getJSON(`/v1/question-bank/questions?${params}`, opts.cookieHeader);
+}
+
+export async function getUnansweredTopics(
+  opts: { topic?: string; perTopic?: number; cookieHeader?: string } = {},
+): Promise<{ topics: UnansweredTopic[] }> {
+  const params = new URLSearchParams();
+  if (opts.topic) params.set("topic", opts.topic);
+  if (opts.perTopic) params.set("per_topic", String(opts.perTopic));
+  return getJSON(`/v1/question-bank/unanswered?${params}`, opts.cookieHeader);
 }
 
 export async function getQuestionBankManifest(

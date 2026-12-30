@@ -39,10 +39,10 @@ const { questions } = Astro.props;
       >
         {supportLabel(q.supporters)}
       </button>
+      <span class="support-status" data-support-status role="status"></span>
     </li>
   ))}
 </ol>
-<p class="support-status" data-support-status role="status"></p>
 
 <script>
   import "../scripts/question_bank_page";
@@ -94,7 +94,8 @@ const { questions } = Astro.props;
     background: var(--color-accent);
     color: white;
   }
-  .support-status:empty {
-    display: none;
+  .support-status {
+    font-size: var(--font-size-sm);
+    margin-left: var(--space-sm);
   }
 </style>

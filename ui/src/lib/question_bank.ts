@@ -15,7 +15,7 @@ export const VIEW_EXPLANATIONS: Record<QuestionView, string> = {
   important:
     "Ordered by how many people said a question matters to them, then by how many places it was asked about.",
   unanswered:
-    "Questions the open data could not fully answer, ordered by how many people were left without one.",
+    "Questions the open data could not fully answer, by topic. Topics that left the most people without an answer come first, and so do the questions in them.",
 };
 
 export interface RankedQuestion {
@@ -32,6 +32,18 @@ export interface RankedQuestion {
   similar: string[];
 }
 
+/** Unanswered questions on one topic. From question_bank/topics.py. */
+export interface UnansweredTopic {
+  key: string;
+  label: string;
+  people: number;
+  /** 0 if nobody said where. */
+  places: number;
+  /** How many questions there are; `questions` may hold only the first few. */
+  total: number;
+  questions: RankedQuestion[];
+}
+
 export function parseView(value: string | null): QuestionView {
   return VIEWS.find((view) => view === value) ?? "common";
 }
@@ -42,6 +54,11 @@ function people(count: number): string {
 
 export function askedBy(q: Pick<RankedQuestion, "people">): string {
   return `Asked by ${people(q.people)}`;
+}
+
+export function topicSummary(t: Pick<UnansweredTopic, "people" | "places">): string {
+  const places = t.places === 1 ? "1 place" : `${t.places.toLocaleString("en-GB")} places`;
+  return people(t.people) + (t.places > 0 ? `, asking about ${places}` : "");
 }
 
 export function placesLabel(

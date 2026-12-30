@@ -1,9 +1,11 @@
 ---
 import Base from "../layouts/Base.astro";
 import QuestionList from "../components/QuestionList.astro";
+import UnansweredTopics from "../components/UnansweredTopics.astro";
 import {
   getQuestionBankManifest,
   getRankedQuestions,
+  getUnansweredTopics,
   type QuestionBankManifest,
 } from "../lib/api";
 import {
@@ -12,13 +14,29 @@ import {
   VIEW_LABELS,
   VIEWS,
   type RankedQuestion,
+  type UnansweredTopic,
 } from "../lib/question_bank";
 
 const cookieHeader = Astro.request.headers.get("cookie") ?? undefined;
 const view = parseView(Astro.url.searchParams.get("view"));
 
-const [ranked, manifest] = await Promise.all([
-  getRankedQuestions({ view, limit: 50, cookieHeader }).catch((err) => {
+const topic = view === "unanswered" ? Astro.url.searchParams.get("topic") : null;
+
+async function load(): Promise<{ questions: RankedQuestion[]; topics: UnansweredTopic[] }> {
+  if (view === "unanswered") {
+    const { topics } = await getUnansweredTopics({
+      topic: topic ?? undefined,
+      perTopic: topic ? 100 : 5,
+      cookieHeader,
+    });
+    return { questions: [], topics };
+  }
+  const { questions } = await getRankedQuestions({ view, limit: 50, cookieHeader });
+  return { questions, topics: [] };
+}
+
+const [loaded, manifest] = await Promise.all([
+  load().catch((err) => {
     console.error("question bank unavailable", err);
     return null;
   }),
@@ -26,7 +44,8 @@ const [ranked, manifest] = await Promise.all([
     (): QuestionBankManifest => ({ available: false, files: [] }),
   ),
 ]);
-const questions: RankedQuestion[] = ranked?.questions ?? [];
+const { questions, topics } = loaded ?? { questions: [], topics: [] };
+const isEmpty = questions.length === 0 && topics.length === 0;
 ---
 
 <Base title="Question bank — Soundings">
@@ -48,11 +67,13 @@ const questions: RankedQuestion[] = ranked?.questions ?? [];
   </nav>
   <p class="text-muted text-small">{VIEW_EXPLANATIONS[view]}</p>
 
-  {!ranked && (
+  {topic && <p><a href="/question-bank?view=unanswered">All unanswered topics</a></p>}
+
+  {!loaded && (
     <p class="error">Sorry, the question bank isn't available right now. Please try again.</p>
   )}
 
-  {ranked && questions.length === 0 && (
+  {loaded && isEmpty && (
     <div class="empty-state">
       <p class="empty-title">
         {view === "unanswered" ? "No unanswered questions yet" : "No questions yet"}
@@ -66,8 +87,9 @@ const questions: RankedQuestion[] = ranked?.questions ?? [];
   )}
 
   {questions.length > 0 && <QuestionList questions={questions} />}
+  {topics.length > 0 && <UnansweredTopics topics={topics} />}
 
-  {view === "unanswered" && questions.length > 0 && (
+  {topics.length > 0 && (
     <p>
       Know something about one of these? <a href="/contribute">Share what your organisation sees</a>.
     </p>
@@ -80,6 +102,11 @@ const questions: RankedQuestion[] = ranked?.questions ?? [];
       names, so the same need in different places counts together. The grouping
       is automatic and will sometimes be wrong. The counts cover only people who
       chose to share their question, not everyone with that need.
+    </p>
+    <p>
+      Unanswered questions are sorted into topics by the words in them. Each
+      person counts once in a topic, however many questions they asked on it.
+      A question that fits no topic goes under “Other Topics”.
     </p>
     <p>
       Marking a question as mattering to you stores a random browser ID. It isn't

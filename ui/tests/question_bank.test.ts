@@ -4,6 +4,7 @@ import {
   parseView,
   placesLabel,
   supportLabel,
+  topicSummary,
   unansweredLabel,
 } from "../src/lib/question_bank";
 
@@ -25,6 +26,14 @@ describe("question bank wording", () => {
     expect(placesLabel({ places: ["Leeds", "York"], place_count: 5 })).toBe(
       "Leeds, York and 3 more",
     );
+  });
+
+  it("sums up a topic, leaving out places when none were named", () => {
+    expect(topicSummary({ people: 1, places: 1 })).toBe("1 person, asking about 1 place");
+    expect(topicSummary({ people: 1200, places: 3 })).toBe(
+      "1,200 people, asking about 3 places",
+    );
+    expect(topicSummary({ people: 2, places: 0 })).toBe("2 people");
   });
 
   it("says how many people were left without an answer", () => {

@@ -140,3 +140,27 @@ async def test_the_old_address_still_serves_recent_records(client: httpx.AsyncCl
     new = await client.get("/v1/question-bank/recent")
     assert old.json() == new.json()
     assert old.json()["count"] == 1
+
+
+async def test_unanswered_questions_by_topic(client: httpx.AsyncClient) -> None:
+    person = uuid.uuid4()
+    for question in ("How damp are homes?", "Who is being evicted?", "Are rents rising?"):
+        await _seed(question, result="no_data", session=person)
+    await _seed("How often do buses run?", result="partial")
+    await _seed("How often do trams run?", result="ok")
+    await _seed("Who sleeps rough?", result="no_data", review="flagged")
+
+    body = (await client.get("/v1/question-bank/unanswered", params={"per_topic": 2})).json()
+
+    assert [
+        (t["key"], t["label"], t["people"], t["places"], t["total"]) for t in body["topics"]
+    ] == [
+        ("housing", "Housing", 1, 1, 3),
+        ("transport", "Transport", 1, 1, 1),
+    ]
+    assert len(body["topics"][0]["questions"]) == 2
+    assert body["topics"][1]["questions"][0]["question"] == "How often do buses run?"
+
+    body = (await client.get("/v1/question-bank/unanswered", params={"topic": "housing"})).json()
+    assert [t["key"] for t in body["topics"]] == ["housing"]
+    assert len(body["topics"][0]["questions"]) == 3

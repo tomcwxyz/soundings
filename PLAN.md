@@ -56,6 +56,8 @@ See `docs/reviews/2026-11-09-runtime-review.md` for evidence and sequencing.
 - [x] Apply the Ask limits to the MCP `ask` tool, which had none.
 - [x] Let an AI tool say that the data didn't answer a question
       (`report_unanswered`), so it joins the "unanswered" view.
+- [x] Group unanswered questions by topic, to show which data to add
+      (`server/soundings/question_bank/topics.py` holds the words for each).
 
 ## Tasks
 

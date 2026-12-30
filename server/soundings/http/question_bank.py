@@ -1,6 +1,7 @@
 """The public question bank.
 
 GET    /v1/question-bank/questions     — similar questions grouped and ranked
+GET    /v1/question-bank/unanswered    — questions the data couldn't answer, by topic
 POST   /v1/question-bank/{id}/support  — "this matters to us too"
 DELETE /v1/question-bank/{id}/support  — withdraw that
 GET    /v1/question-bank/recent        — individual cleared records, newest first
@@ -29,6 +30,7 @@ from soundings.question_bank.store import (
     remove_support,
     supporter_key,
 )
+from soundings.question_bank.topics import gaps_by_topic
 
 router = APIRouter(prefix="/v1/question-bank", tags=["question bank"])
 # Routes registered on this router are served under the old name as well.
@@ -59,6 +61,19 @@ class RankedQuestions(BaseModel):
     view: View
     total: int
     questions: list[RankedQuestion]
+
+
+class UnansweredTopic(BaseModel):
+    key: str
+    label: str
+    people: int
+    places: int
+    total: int
+    questions: list[RankedQuestion]
+
+
+class UnansweredTopics(BaseModel):
+    topics: list[UnansweredTopic]
 
 
 def _supporter(request: Request) -> UUID | None:
@@ -99,6 +114,31 @@ async def ranked_questions(
     you = supporter_key(supporter) if supporter else None
     return RankedQuestions(
         view=view, total=len(ranked), questions=[_ranked(g, you) for g in ranked[:limit]]
+    )
+
+
+@router.get("/unanswered", response_model=UnansweredTopics)
+async def unanswered_by_topic(
+    request: Request,
+    topic: str | None = None,
+    per_topic: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> UnansweredTopics:
+    ranked = rank_groups(await load_groups(request.app.state.engine), "unanswered")
+    supporter = _supporter(request)
+    you = supporter_key(supporter) if supporter else None
+    return UnansweredTopics(
+        topics=[
+            UnansweredTopic(
+                key=gap.key,
+                label=gap.label,
+                people=gap.people,
+                places=gap.places,
+                total=len(gap.groups),
+                questions=[_ranked(g, you) for g in gap.groups[:per_topic]],
+            )
+            for gap in gaps_by_topic(ranked)
+            if topic is None or gap.key == topic
+        ]
     )
 
 

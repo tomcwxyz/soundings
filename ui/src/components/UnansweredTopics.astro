@@ -1,0 +1,86 @@
+---
+import QuestionList from "./QuestionList.astro";
+import { topicSummary, type UnansweredTopic } from "../lib/question_bank";
+
+interface Props {
+  topics: UnansweredTopic[];
+}
+const { topics } = Astro.props;
+---
+
+{topics.length > 1 && (
+  <table class="topic-table">
+    <caption>Where data is missing</caption>
+    <thead>
+      <tr>
+        <th scope="col">Topic</th>
+        <th scope="col" class="number">People</th>
+        <th scope="col" class="number">Places</th>
+        <th scope="col" class="number">Questions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {topics.map((t) => (
+        <tr>
+          <th scope="row"><a href={`#topic-${t.key}`}>{t.label}</a></th>
+          <td class="number">{t.people.toLocaleString("en-GB")}</td>
+          <td class="number">{t.places > 0 ? t.places.toLocaleString("en-GB") : "–"}</td>
+          <td class="number">{t.total.toLocaleString("en-GB")}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+)}
+
+{topics.map((t) => (
+  <section id={`topic-${t.key}`} class="topic">
+    <h2>{t.label}</h2>
+    <p class="text-muted text-small">{topicSummary(t)}</p>
+    <QuestionList questions={t.questions} />
+    {t.total > t.questions.length && (
+      <p>
+        {topics.length > 1 ? (
+          <a href={`/question-bank?view=unanswered&topic=${t.key}`}>
+            See all {t.total.toLocaleString("en-GB")} questions on this topic
+          </a>
+        ) : (
+          `Showing the first ${t.questions.length} of ${t.total.toLocaleString("en-GB")} questions.`
+        )}
+      </p>
+    )}
+  </section>
+))}
+
+<style>
+  .topic-table {
+    margin: var(--space-md) 0 var(--space-xl);
+  }
+  caption {
+    text-align: left;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+    padding-bottom: var(--space-sm);
+  }
+  tbody th {
+    font-size: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 480px) {
+    th,
+    td {
+      padding: var(--space-sm) var(--space-xs);
+    }
+  }
+  .topic {
+    margin-bottom: var(--space-xl);
+  }
+  .topic h2 {
+    margin-bottom: var(--space-xs);
+  }
+</style>

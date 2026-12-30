@@ -1,8 +1,7 @@
 import { supportLabel } from "../lib/question_bank";
 
-const status = document.querySelector<HTMLElement>("[data-support-status]");
-
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-support]")) {
+  const status = button.nextElementSibling;
   button.addEventListener("click", async () => {
     const wasSupported = button.getAttribute("aria-pressed") === "true";
     button.disabled = true;
