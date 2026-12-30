@@ -1,7 +1,9 @@
+import io
 from pathlib import Path
 
 import httpx
 import pytest
+from openpyxl import Workbook
 from sqlalchemy import select, text
 
 from soundings.adapters.mhclg_imd2025.loader import MhclgImd2025Loader
@@ -85,3 +87,13 @@ async def test_imd_loader_also_writes_trend_points() -> None:
     by_place = {r.place_id: (r.period, float(r.value)) for r in rows}
     assert by_place["lsoa21:E01012018"] == ("2025", 35.5)
     assert by_place["lsoa21:E01000001"] == ("2025", 5.4)
+
+
+async def test_imd_loader_stores_nothing_if_an_indicator_is_missing() -> None:
+    workbook = Workbook()
+    workbook.active.append(["LSOA code (2021)", "Index of Multiple Deprivation (IMD) Score"])
+    workbook.active.append(["E01012018", 35.5])
+    blob = io.BytesIO()
+    workbook.save(blob)
+    with pytest.raises(ValueError, match="no figures for"):
+        await MhclgImd2025Loader(get_engine()).load_from_bytes(blob.getvalue())

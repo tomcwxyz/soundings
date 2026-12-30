@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 IMD_INDICATOR_KEYS = (
     "deprivation.imd.score",
-    "deprivation.imd.decile",
     "deprivation.imd.income_score",
     "deprivation.imd.employment_score",
     "deprivation.imd.health_score",

@@ -10,16 +10,17 @@ from dataclasses import dataclass
 
 from openpyxl import load_workbook
 
-# (Soundings indicator key, header substring to match in the sheet)
+# (Soundings indicator key, header substring to match in the sheet). Each says score
+# or decile: other workbooks hold ranks for the same domains, under similar headers.
 COLUMN_TO_INDICATOR: list[tuple[str, str]] = [
     ("deprivation.imd.score", "index of multiple deprivation (imd) score"),
     ("deprivation.imd.decile", "index of multiple deprivation (imd) decile"),
-    ("deprivation.imd.income_score", "income score"),
-    ("deprivation.imd.employment_score", "employment score"),
-    ("deprivation.imd.health_score", "health deprivation"),
-    ("deprivation.imd.education_score", "education, skills"),
-    ("deprivation.idaci", "income deprivation affecting children"),
-    ("deprivation.idaopi", "income deprivation affecting older people"),
+    ("deprivation.imd.income_score", "income score (rate)"),
+    ("deprivation.imd.employment_score", "employment score (rate)"),
+    ("deprivation.imd.health_score", "health deprivation and disability score"),
+    ("deprivation.imd.education_score", "education, skills and training score"),
+    ("deprivation.idaci", "income deprivation affecting children index (idaci) score"),
+    ("deprivation.idaopi", "income deprivation affecting older people (idaopi) score"),
 ]
 
 

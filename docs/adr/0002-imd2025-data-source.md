@@ -21,7 +21,7 @@ value. `fetch_indicator(period=None)` returns the latest period (2025).
 Callers that want a specific edition pass `period="2019"`.
 
 Same Python class hierarchy — `MhclgImd2019Loader` is a subclass of
-`MhclgImd2025Loader` that overrides `source_id`, `default_url`, and
+`MhclgImd2025Loader` that overrides `source_id`, `urls`, and
 `period`. Parser is identical for both editions.
 
 ## Sources
@@ -30,8 +30,8 @@ Same Python class hierarchy — `MhclgImd2019Loader` is a subclass of
 |---|---|---|
 | Publisher | MHCLG | MHCLG |
 | Dataset URL | <https://www.gov.uk/government/statistics/english-indices-of-deprivation-2025> | <https://www.gov.uk/government/statistics/english-indices-of-deprivation-2019> |
-| Bulk file | `File_2_IoD2025_Domains_of_Deprivation.xlsx` | `File_2_-_IoD2019_Domains_of_Deprivation.xlsx` |
-| Direct download URL | `https://assets.publishing.service.gov.uk/media/691decfae39a085bda43efcd/File_2_IoD2025_Domains_of_Deprivation.xlsx` | `https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/833970/File_2_-_IoD2019_Domains_of_Deprivation.xlsx` |
+| Scores | [File 5](https://assets.publishing.service.gov.uk/media/691ded34513046b952c500bd/File_5_IoD2025_Scores_for_the_Indices_of_Deprivation.xlsx) | [File 5](https://assets.publishing.service.gov.uk/media/5d8b3b51ed915d036a455aa6/File_5_-_IoD2019_Scores.xlsx) |
+| Overall decile | [File 1](https://assets.publishing.service.gov.uk/media/691dece32c6b98ecdbc500d5/File_1_IoD2025_Index_of_Multiple_Deprivation.xlsx) | [File 1](https://assets.publishing.service.gov.uk/media/5d8b3abded915d0373d3540f/File_1_-_IMD2019_Index_of_Multiple_Deprivation.xlsx) |
 | Coverage | England | England |
 | Geography | LSOA 2021 | LSOA 2011 |
 | Licence | OGL-UK-3.0 | OGL-UK-3.0 |
@@ -41,7 +41,8 @@ Same Python class hierarchy — `MhclgImd2019Loader` is a subclass of
 We read the LSOA-level sheet (typically the second tab) and pick columns by
 header name. Header names are pinned here; if MHCLG renames a column we
 update this table and the parser at the same time. The mapping below
-applies to both editions — MHCLG kept the column names stable.
+applies to both editions — MHCLG kept the column names stable. Match on the whole
+name: File 2 has ranks for the same domains, under nearly the same names.
 
 | Indicator key | Sheet | Column header (case-insensitive substring match) |
 |---|---|---|
