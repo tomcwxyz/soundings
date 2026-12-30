@@ -37,8 +37,9 @@ CONSENT_BANNER_COPY: dict[str, str] = {
     ),
     "v1.0-connected": (
         "Your AI tool can add your questions to the public question bank. Choose what to share:\n"
-        "  full — your AI tool passes on each question, in a sentence. It is published "
-        "after names, postcodes and small organisations are removed.\n"
+        "  full — your AI tool passes on each question, in a sentence, and whether the "
+        "data answered it. The question is published after names, "
+        "postcodes and small organisations are removed.\n"
         "  minimal — which places and figures were looked up. Never your question.\n"
         "  none — nothing is recorded.\n"
         "The rest of your conversation is never sent to Soundings. "

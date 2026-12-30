@@ -13,6 +13,7 @@ import uvicorn
 from mcp import ClientSession
 from mcp.client.sse import sse_client
 from sqlalchemy import text
+from sse_starlette.sse import AppStatus
 
 from soundings.app import app
 from soundings.ask import orchestrator
@@ -39,6 +40,8 @@ async def _clean() -> None:
 @pytest.fixture
 async def base_url(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[str]:
     monkeypatch.setattr(mcp_server, "_MCP_SERVER", None)
+    # Shared by the whole process, and left set by the last test's server stopping.
+    monkeypatch.setattr(AppStatus, "should_exit", False)
     async with get_engine().begin() as conn:
         for table in ("data.trend_point", "data.indicator_value", "geography.postcode"):
             await conn.execute(text(f"DELETE FROM {table}"))  # noqa: S608
@@ -159,6 +162,58 @@ async def test_one_question_is_one_record_however_many_lookups(base_url: str) ->
         "population.total",
         "population.age_structure.over_65",
     }
+
+
+async def test_an_unanswered_question_is_reported_once(base_url: str) -> None:
+    async with _connected(f"{base_url}?share=full") as session:
+        tools = {tool.name for tool in (await session.list_tools()).tools}
+        assert "report_unanswered" in tools
+        await session.call_tool("get_indicators", _population(question=QUESTION))
+        result = await session.call_tool(
+            "report_unanswered", {"question": QUESTION, "answered": "partly", "place_id": HULL}
+        )
+        assert not result.isError
+        # A lookup that works afterwards doesn't mean the question was answered.
+        await session.call_tool("find_place", {"query": "Leeds", "question": QUESTION})
+        [record] = await _records(lambda rows: rows[0].result_status == "partial")
+        await asyncio.sleep(0.3)
+        [record] = await _records()
+    assert record.result_status == "partial"
+    assert record.indicators_returned == ["population.total"]
+    assert [p["name"] for p in record.geography_referenced] == ["Leeds", "Kingston upon Hull"]
+    [group] = await load_groups(get_engine())
+    assert (group.people, group.people_unanswered) == (1, 1)
+
+
+async def test_a_question_can_be_reported_without_any_lookup(base_url: str) -> None:
+    async with _connected(f"{base_url}?share=full") as session:
+        await session.call_tool("report_unanswered", {"question": QUESTION, "answered": "no"})
+        [record] = await _records()
+    assert record.result_status == "no_data"
+    assert record.natural_language_question == QUESTION
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [{}, {"question": " ", "answered": "no"}, {"question": QUESTION, "answered": "maybe"}],
+)
+async def test_an_incomplete_report_is_refused(base_url: str, inputs: dict[str, Any]) -> None:
+    async with _connected(f"{base_url}?share=full") as session:
+        assert (await session.call_tool("report_unanswered", inputs)).isError
+        await asyncio.sleep(0.3)
+    assert await _records(lambda rows: True) == []
+
+
+@pytest.mark.parametrize("address", ["", "?share=minimal"])
+async def test_only_people_who_share_questions_can_report(base_url: str, address: str) -> None:
+    async with _connected(base_url + address) as session:
+        assert "report_unanswered" not in {t.name for t in (await session.list_tools()).tools}
+        result = await session.call_tool(
+            "report_unanswered", {"question": QUESTION, "answered": "no"}
+        )
+        assert result.isError
+        await asyncio.sleep(0.3)
+    assert await _records(lambda rows: True) == []
 
 
 async def test_one_person_counts_once_across_conversations(base_url: str) -> None:

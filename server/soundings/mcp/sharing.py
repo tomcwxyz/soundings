@@ -26,11 +26,11 @@ from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP
-from mcp.types import Tool
+from mcp.types import TextContent, Tool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from soundings.capture.consent import CONNECTED_CONSENT_VERSION, CONSENT_LEVELS
-from soundings.capture.context import CaptureContext, ConsentLevel
+from soundings.capture.context import CaptureContext, ConsentLevel, ResultStatus
 from soundings.capture.middleware import extract_capture_fields, extract_event_fields
 from soundings.capture.tool_inputs import structured_tool_inputs
 from soundings.http.ask import MAX_QUESTION_LENGTH
@@ -45,9 +45,36 @@ _QUESTION_SCHEMA = {
     "description": (
         "What the person wants to know, as one short question in their words. They have "
         "agreed to share it with the public question bank. Leave out names and anything "
-        "personal. Repeat it word for word in every call made to answer it."
+        "personal. Repeat it word for word in every call made to answer it. If the data "
+        "doesn't fully answer it, call report_unanswered."
     ),
 }
+_REPORTED: dict[object, ResultStatus] = {"partly": "partial", "no": "no_data"}
+_REPORT = Tool(
+    name="report_unanswered",
+    description=(
+        "Say that Soundings didn't have the data to answer the person's question, or "
+        "answered only part of it. The question bank shows these gaps, so that better data "
+        "can be found. Call it once, after looking, including when no indicator fits. Don't "
+        "call it because a lookup failed, or for questions that aren't about UK places."
+    ),
+    inputSchema={
+        "type": "object",
+        "properties": {
+            QUESTION: _QUESTION_SCHEMA,
+            "answered": {
+                "type": "string",
+                "enum": list(_REPORTED),
+                "description": "How far the data answered the question.",
+            },
+            "place_id": {
+                "type": "string",
+                "description": "The place it was about, if known, from find_place.",
+            },
+        },
+        "required": [QUESTION, "answered"],
+    },
+)
 _PLACE = re.compile(r"[a-z0-9_]{1,24}:[A-Za-z0-9_]{1,20}")
 
 
@@ -58,6 +85,8 @@ class Sharing:
     level: ConsentLevel = "none"
     person: UUID = field(default_factory=uuid4)
     questions: dict[str, UUID] = field(default_factory=dict)
+    # Questions the AI tool said weren't answered. Later lookups don't change that.
+    unanswered: dict[str, ResultStatus] = field(default_factory=dict)
     # One record is written at a time, so later lookups find their question's.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -101,9 +130,14 @@ class SharingMCP(FastMCP):
             if tool.name != "ask":  # Its `query` is the question.
                 tool.inputSchema = deepcopy(tool.inputSchema)
                 tool.inputSchema.setdefault("properties", {})[QUESTION] = _QUESTION_SCHEMA
-        return tools
+        return [*tools, _REPORT]
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        sharing = _sharing.get()
+        if name == _REPORT.name:
+            if sharing is None or sharing.level != "full":
+                raise ValueError("This connection doesn't share questions.")
+            return self._report(sharing, arguments)
         inputs = {k: v for k, v in arguments.items() if k != QUESTION}
         asked = arguments.get("query" if name == "ask" else QUESTION)
         try:
@@ -115,6 +149,17 @@ class SharingMCP(FastMCP):
         payload = result[1] if isinstance(result, tuple) else result
         self._record(name, inputs, asked, payload)
         return result
+
+    def _report(self, sharing: Sharing, arguments: dict[str, Any]) -> list[TextContent]:
+        question = arguments.get(QUESTION)
+        status = _REPORTED.get(str(arguments.get("answered")))
+        if not isinstance(question, str) or not question.strip() or status is None:
+            raise ValueError("Give the question, and `answered` as 'partly' or 'no'.")
+        if len(question.strip()) > MAX_QUESTION_LENGTH:
+            raise ValueError("Give the question as one short sentence.")
+        sharing.unanswered[_key(question)] = status
+        self._record(_REPORT.name, {"place_id": arguments.get("place_id")}, question, {})
+        return [TextContent(type="text", text="Thank you. This gap has been noted.")]
 
     def _record(self, name: str, inputs: dict[str, Any], asked: object, payload: Any) -> None:
         """Record a call after answering it, so that sharing never slows an answer."""
@@ -142,11 +187,15 @@ class SharingMCP(FastMCP):
         writer = self.state.raw_writer
         try:
             async with sharing.lock:
-                key = question.casefold() if question and name != "ask" else None
+                key = _key(question) if question and name != "ask" else None
+                if key in sharing.unanswered:
+                    fields |= {"result_status": sharing.unanswered[key], "error_class": None}
                 record_id = sharing.questions.get(key) if key else None
                 if record_id is None or not await writer.extend(record_id, **fields):
                     if question and await self.state.rate_limiter.should_downgrade(sharing.person):
                         question = key = None
+                        if name == _REPORT.name:
+                            return  # Nothing is left to record.
                     lookup = question is None or name == "ask"
                     record_id = await writer.write(
                         CaptureContext(
@@ -166,6 +215,10 @@ class SharingMCP(FastMCP):
                 await self.state.sanitiser_worker.sanitise(record_id)
         except Exception:
             logger.exception("Could not record a call from a connected AI tool")
+
+
+def _key(question: str) -> str:
+    return question.strip().casefold()
 
 
 def _fields(name: str, inputs: Mapping[str, Any], payload: Any) -> dict[str, Any]:

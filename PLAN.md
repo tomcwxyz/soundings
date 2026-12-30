@@ -54,8 +54,8 @@ See `docs/reviews/2026-11-09-runtime-review.md` for evidence and sequencing.
 - [x] Record them with consent, which is chosen on `/connect` and carried in the
       connection address. See ADR-0008.
 - [x] Apply the Ask limits to the MCP `ask` tool, which had none.
-- [ ] Let an AI tool say that the data didn't answer a question. Until then only
-      Ask adds to the "unanswered" view.
+- [x] Let an AI tool say that the data didn't answer a question
+      (`report_unanswered`), so it joins the "unanswered" view.
 
 ## Tasks
 

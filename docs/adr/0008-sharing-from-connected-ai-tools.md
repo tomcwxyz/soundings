@@ -21,6 +21,10 @@ sees their lookups, not the question behind them.
 - **One question is one record**, filed under `connected_ai`, with the places and
   figures of every lookup made for it. Counting lookups would make questions that
   take more work look more common.
+- **Only the AI tool knows whether the data answered the question**, as a lookup can
+  work and still not help. Under full consent it is offered `report_unanswered`.
+  What it reports holds for the rest of the conversation, whatever later lookups
+  return.
 - **`id` counts one person once**, like the website's session cookie. It is never
   published.
 - Records carry consent version `v1.0-connected`, as the wording differs from the
