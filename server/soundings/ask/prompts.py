@@ -203,8 +203,9 @@ Block types for compose_answer:
   * choropleth — set indicator_key and granularity. ONLY use a choropleth for
     indicators with stored per-area data: deprivation.*, environment.greenspace.*,
     food.ppfi.*, economy.active_companies_*/new_incorporations_12m,
-    population.*, crime.* and housing.affordability_ratio* (the last two for
-    councils only, no sub-areas). These
+    population.*, and for councils only (no sub-areas) crime.*,
+    housing.affordability_ratio*, housing.statutory_homelessness_rate and
+    housing.temporary_accommodation_rate. These
     colour reliably across areas. Use granularity="sub_areas" for a within-place
     LSOA heatmap when the indicator has LSOA data (deprivation.*,
     environment.greenspace.area_per_capita/access_pct, and food.ppfi.*), e.g.

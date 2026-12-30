@@ -143,6 +143,8 @@ _CHOROPLETH_ELIGIBLE_PREFIXES = (
     "population.",
     "crime.",
     "housing.affordability_ratio",
+    "housing.statutory_homelessness_rate",
+    "housing.temporary_accommodation_rate",
 )
 
 TERMINAL_TOOL = "compose_answer"

@@ -124,13 +124,14 @@ sources:
     rate_limit: { rps: 2 }
 
   - id: mhclg.live_tables
-    label: MHCLG Live Tables
+    label: MHCLG — Statutory homelessness
     publisher: Ministry of Housing, Communities and Local Government
-    publisher_url: https://www.gov.uk/government/statistical-data-sets
-    dataset_url: https://www.gov.uk/government/statistical-data-sets
+    publisher_url: https://www.gov.uk/mhclg
+    dataset_url: https://www.gov.uk/government/statistical-data-sets/live-tables-on-homelessness
     licence: OGL-UK-3.0
     mode: loader
-    refresh_cadence: "0 4 * * 1"
+    # Published quarterly, about five months later, with corrections in between.
+    refresh_cadence: "0 4 5 * *"
 
   - id: dwp.statxplore
     label: DWP Stat-Xplore

@@ -8,19 +8,15 @@ Open Government Licence v3.0.
 
 import io
 import re
-from collections import defaultdict
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import openpyxl
-from pydantic import BaseModel
-from sqlalchemy import bindparam, text
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from soundings.adapters.base import LoaderAdapter, LoaderResult
+from soundings.adapters.figures import Figure, replace_figures
 
 SOURCE_ID = "ons.affordability"
 ONS_HOST = "https://www.ons.gov.uk"
@@ -28,7 +24,6 @@ DATASET_PATH = (
     "/peoplepopulationandcommunity/housing/datasets/"
     "ratioofhousepricetoresidencebasedearningslowerquartileandmedian"
 )
-UPSERT_CHUNK = 500
 
 MEDIAN = "housing.affordability_ratio"
 LOWER_QUARTILE = "housing.affordability_ratio_lower_quartile"
@@ -51,25 +46,12 @@ _CODE_HEADINGS = ("Code", "Local authority code")
 _YEAR = re.compile(r"\d{4}")
 _PLACE_TYPES = ["ltla24", "utla24", "region", "country"]
 
-# A small boundary change in 2025 gave these councils new codes.
-_FORMER_CODES = {
-    "E08000038": "E08000016",  # Barnsley
-    "E08000039": "E08000019",  # Sheffield
-}
-_NOT_A_PLACE_HERE = {"K04000001"}  # England and Wales together
+_ENGLAND_AND_WALES = "K04000001"  # together; not a place here
 
 WEEKLY_PAY_CAVEAT = (
     "Yearly earnings weren't available for this place and year, so ONS scaled up weekly "
     "pay instead. It is less comparable with other figures."
 )
-
-
-class Ratio(BaseModel):
-    key: str
-    code: str
-    period: str
-    value: float
-    caveats: list[str]
 
 
 class OnsAffordabilityLoader(LoaderAdapter):
@@ -87,66 +69,10 @@ class OnsAffordabilityLoader(LoaderAdapter):
         else:
             async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
                 content = await _download(client)
-        return await self._replace(read_ratios(content))
-
-    async def _replace(self, ratios: list[Ratio]) -> LoaderResult:
-        retrieved_at = datetime.now(tz=UTC)
-        async with self._engine.begin() as conn:
-            place_ids: dict[str, list[str]] = defaultdict(list)
-            for place in await conn.execute(
-                text("SELECT id, code FROM geography.place WHERE type = ANY(:types)"),
-                {"types": _PLACE_TYPES},
-            ):
-                # A unitary council is both kinds of council, under one code.
-                place_ids[place.code].append(place.id)
-
-            unknown: set[str] = set()
-            values = []
-            for ratio in ratios:
-                code = ratio.code
-                if code not in place_ids:
-                    code = _FORMER_CODES.get(code, code)
-                if code not in place_ids:
-                    unknown.add(ratio.code)
-                values += [
-                    {
-                        "place_id": place_id,
-                        "key": ratio.key,
-                        "period": ratio.period,
-                        "value": ratio.value,
-                        "caveats": ratio.caveats,
-                        "source_id": self.source_id,
-                        "retrieved_at": retrieved_at,
-                    }
-                    for place_id in place_ids.get(code, [])
-                ]
-
-            for table in ("data.indicator_value", "data.trend_point"):
-                await conn.execute(
-                    text(f"DELETE FROM {table} WHERE source_id = :source_id"),  # noqa: S608
-                    {"source_id": self.source_id},
-                )
-            for i in range(0, len(values), UPSERT_CHUNK):
-                chunk = values[i : i + UPSERT_CHUNK]
-                await conn.execute(
-                    text(
-                        "INSERT INTO data.indicator_value (place_id, indicator_key, period, "
-                        "value, source_id, retrieved_at, caveats) VALUES (:place_id, :key, "
-                        ":period, :value, :source_id, :retrieved_at, :caveats)"
-                    ).bindparams(bindparam("caveats", type_=JSONB)),
-                    chunk,
-                )
-                await conn.execute(
-                    text(
-                        "INSERT INTO data.trend_point (place_id, indicator_key, period, "
-                        "value, revised, source_id, retrieved_at) VALUES (:place_id, :key, "
-                        ":period, :value, false, :source_id, :retrieved_at)"
-                    ),
-                    chunk,
-                )
-        unknown -= _NOT_A_PLACE_HERE
-        notes = f"places we don't hold: {', '.join(sorted(unknown))}" if unknown else None
-        return LoaderResult(rows_written=len(values), notes=notes)
+        figures = [f for f in read_ratios(content) if f.code != _ENGLAND_AND_WALES]
+        return await replace_figures(
+            self._engine, self.source_id, figures, place_types=_PLACE_TYPES
+        )
 
 
 async def _download(client: httpx.AsyncClient) -> bytes:
@@ -162,10 +88,10 @@ async def _download(client: httpx.AsyncClient) -> bytes:
     return workbook.content
 
 
-def read_ratios(content: bytes) -> list[Ratio]:
+def read_ratios(content: bytes) -> list[Figure]:
     """Every published ratio. Raises ValueError if the tables aren't as expected."""
     workbook = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-    ratios: list[Ratio] = []
+    ratios: list[Figure] = []
     for sheet, key in _SHEETS.items():
         if sheet not in workbook.sheetnames:
             raise ValueError(f"affordability table {sheet} is missing")
@@ -176,7 +102,7 @@ def read_ratios(content: bytes) -> list[Ratio]:
     return ratios
 
 
-def _read_sheet(sheet: str, key: str, rows: Iterator[Any]) -> list[Ratio]:
+def _read_sheet(sheet: str, key: str, rows: Iterator[Any]) -> list[Figure]:
     title = str(next(rows)[0].value)
     if _TITLES[key] not in " ".join(title.lower().split()):
         raise ValueError(f"affordability table {sheet} is not what we expect: {title!r}")
@@ -186,7 +112,7 @@ def _read_sheet(sheet: str, key: str, rows: Iterator[Any]) -> list[Ratio]:
         raise ValueError(f"affordability table {sheet} has no code column")
     years = [(i, h) for i, h in enumerate(headings) if _YEAR.fullmatch(h)]
     return [
-        Ratio(
+        Figure(
             key=key,
             code=str(row[code_column].value).strip(),
             period=year,

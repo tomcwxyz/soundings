@@ -181,7 +181,8 @@ export function describeChange(
   // After a change in method the difference may not be a real one.
   if (!first || known.length < 2 || breaks.length > 0) return null;
   const when = describePeriod(first.period, first.temporal);
-  return `Was ${inWords(first.value as number, unit)} in ${when}`;
+  const on = first.temporal?.granularity === "day" ? "on" : "in";
+  return `Was ${inWords(first.value as number, unit)} ${on} ${when}`;
 }
 
 const STANDS_OUT = 80;

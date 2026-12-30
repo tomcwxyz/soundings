@@ -102,6 +102,17 @@ describe("describeTypical()", () => {
 });
 
 describe("describeChange()", () => {
+  it("says 'on' for a single day", () => {
+    const day = (iso: string, value: number) => ({
+      period: iso,
+      value,
+      temporal: { label: iso, granularity: "day" as const, reference_start: iso, reference_end: iso },
+    });
+    expect(describeChange([day("2023-06-30", 0.6), day("2026-06-30", 2)], "per 1,000 households")).toBe(
+      "Was 0.6 on 30 June 2023",
+    );
+  });
+
   const points = [
     { period: "2018", value: null },
     { period: "2019", value: 0.19 },

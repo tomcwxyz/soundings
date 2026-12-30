@@ -16,6 +16,7 @@ from soundings.adapters.find_that_charity import FindThatCharityAdapter
 from soundings.adapters.foe_green_space import FoeGreenSpaceAdapter
 from soundings.adapters.givefood.adapter import GiveFoodAdapter
 from soundings.adapters.gov_wales_wimd2025.loader import Wimd2025Loader
+from soundings.adapters.mhclg_homelessness import HomelessnessAdapter
 from soundings.adapters.mhclg_imd2025.adapter import MhclgImd2019Adapter, MhclgImd2025Adapter
 from soundings.adapters.ohid_fingertips.adapter import OhidFingertipsAdapter
 from soundings.adapters.ons_affordability import OnsAffordabilityAdapter
@@ -94,6 +95,7 @@ def build_adapter_registry(engine: object) -> AdapterRegistry:
     registry.register("ons.aps", OnsApsAdapter)
     registry.register("ons.crime", OnsCrimeAdapter)
     registry.register("ons.affordability", OnsAffordabilityAdapter)
+    registry.register("mhclg.live_tables", HomelessnessAdapter)
     registry.register("openaq", OpenAqAdapter)
     registry.register("openweather", OpenWeatherAdapter)
     registry.register("osm_overpass", OsmOverpassAdapter)

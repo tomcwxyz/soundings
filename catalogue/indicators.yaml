@@ -100,12 +100,13 @@ sources:
     refresh_cadence: "annual (most series)"
 
   mhclg.live_tables:
-    label: "MHCLG Live Tables on housing and homelessness"
+    label: "MHCLG statutory homelessness tables"
     publisher: "Ministry of Housing, Communities and Local Government"
     publisher_url: "https://www.gov.uk/mhclg"
-    dataset_url: "https://www.gov.uk/government/collections/housing-statistics"
+    dataset_url: "https://www.gov.uk/government/statistical-data-sets/live-tables-on-homelessness"
     licence: "OGL-UK-3.0"
-    refresh_cadence: "quarterly to annual"
+    refresh_cadence: "quarterly"
+    notes: "Detailed local authority tables A1 and TA1. England only."
 
   charity_commission:
     label: "Charity Commission for England and Wales register"
@@ -593,22 +594,31 @@ indicators:
       - "Earnings for the latest year are provisional, and ONS revises earlier years each March."
 
   - key: housing.statutory_homelessness_rate
-    label: "Statutory homelessness — owed a duty"
-    description: "Households assessed as owed a homelessness prevention or relief duty, per 1,000 households."
+    label: "Households owed help with homelessness"
+    description: "Households that asked their council for help over three months and were found to be homeless, or at risk of it within 56 days, per 1,000 households in the area."
     unit: "per 1,000 households"
     higher_is: "worse"
     source_id: "mhclg.live_tables"
     available_at: ["ltla24", "region", "country"]
     refresh_cadence: "quarterly"
+    caveats:
+      - "Counts households that asked a council for help and qualified for it. It leaves out people who didn't ask, including many who sleep rough or stay with friends."
+      - "Covers one quarter, and numbers go up and down with the seasons, so compare it with the same quarter in other years."
+      - "England only. Wales, Scotland and Northern Ireland have different laws and publish their own figures."
+      - "Some councils don't send in complete figures every quarter, so they have gaps. England and regional totals include estimates for them."
 
   - key: housing.temporary_accommodation_rate
     label: "Households in temporary accommodation"
-    description: "Households in temporary accommodation at end of period, per 1,000 households."
+    description: "Homeless households living in temporary accommodation arranged by their council, on the last day of the quarter, per 1,000 households in the area."
     unit: "per 1,000 households"
     higher_is: "worse"
     source_id: "mhclg.live_tables"
     available_at: ["ltla24", "region", "country"]
     refresh_cadence: "quarterly"
+    caveats:
+      - "Counted by the council that arranged the accommodation, which may be in another area."
+      - "England only. Wales, Scotland and Northern Ireland have different laws and publish their own figures."
+      - "Some councils don't send in complete figures every quarter, so they have gaps. England and regional totals include estimates for them."
 
   - key: housing.social_rented_share
     label: "Social rented households as a share of all households"

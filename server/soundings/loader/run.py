@@ -26,6 +26,7 @@ from soundings.adapters.gov_scot_geography.geometries_loader import (
 )
 from soundings.adapters.gov_scot_geography.loader import ScotGeography2022Loader
 from soundings.adapters.gov_wales_wimd2025.loader import Wimd2025Loader
+from soundings.adapters.mhclg_homelessness.loader import HomelessnessLoader
 from soundings.adapters.mhclg_imd2025.aggregation import aggregate_imd_to_ltla
 from soundings.adapters.mhclg_imd2025.loader import MhclgImd2019Loader, MhclgImd2025Loader
 from soundings.adapters.ons_affordability.loader import OnsAffordabilityLoader
@@ -105,6 +106,9 @@ def build_source_registry(engine: AsyncEngine) -> dict[str, LoaderCallable]:
     async def _affordability() -> LoaderResult:
         return await OnsAffordabilityLoader(engine).load()
 
+    async def _homelessness() -> LoaderResult:
+        return await HomelessnessLoader(engine).load()
+
     async def _scot_boundaries2022() -> LoaderResult:
         return await ScotDataZoneGeometriesLoader(engine).load()
 
@@ -160,6 +164,7 @@ def build_source_registry(engine: AsyncEngine) -> dict[str, LoaderCallable]:
         "ons.census2021": _census,
         "ons.crime": _crime,
         "ons.affordability": _affordability,
+        "mhclg.live_tables": _homelessness,
         "mhclg.imd2025": _imd2025,
         "gov_wales.wimd2025": _wimd2025,
         "gov_scot.geography2022": _scot_geography2022,
