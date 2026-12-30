@@ -16,7 +16,9 @@ import json
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
+from soundings.contracts.temporal import parse_period
 from soundings.tools.get_sub_areas import resolve_sub_area_type
 
 router = APIRouter(prefix="/v1")
@@ -34,7 +36,7 @@ async def get_place_geometry(request: Request, place_id: str) -> dict[str, objec
                         p.id,
                         p.name,
                         p.type,
-                        ST_AsGeoJSON(p.geom) AS geojson
+                        ST_AsGeoJSON(p.geom, 5) AS geojson
                     FROM geography.place p
                     WHERE p.id = :place_id
                     """
@@ -56,12 +58,58 @@ async def get_place_geometry(request: Request, place_id: str) -> dict[str, objec
     }
 
 
+# ST_AsGeoJSON is asked for 5 decimal places, about a metre: a third less to download.
 def _parse_geojson(geojson_str: str | None) -> dict[str, object] | None:
     """ST_AsGeoJSON returns a text JSON string; parse it, or None if NULL."""
     if geojson_str is None:
         return None
     parsed: dict[str, object] = json.loads(geojson_str)
     return parsed
+
+
+async def _map_period(conn: AsyncConnection, indicator: str | None, place_type: str) -> str | None:
+    """One period for a whole map, so that places aren't coloured by figures from
+    different times. It is the latest, unless that covers under half as many places
+    as another: a period that is only partly published would leave most areas blank."""
+    period: str | None = await conn.scalar(
+        text(
+            """
+            WITH covered AS (
+                SELECT v.period, count(*) AS places
+                FROM geography.place p
+                JOIN data.indicator_value v ON v.place_id = p.id
+                WHERE p.type = :place_type
+                  AND v.indicator_key = :indicator
+                  AND v.value IS NOT NULL
+                GROUP BY v.period
+            )
+            SELECT period FROM covered
+            WHERE places * 2 >= (SELECT max(places) FROM covered)
+            ORDER BY period DESC
+            LIMIT 1
+            """
+        ),
+        {"place_type": place_type, "indicator": indicator},
+    )
+    return period
+
+
+async def _about_map(
+    conn: AsyncConnection, indicator: str | None, period: str | None
+) -> dict[str, object]:
+    """What a legend needs, to say what the colours show."""
+    entry = (
+        await conn.execute(
+            text("SELECT label, unit FROM catalogue.indicator WHERE key = :key"),
+            {"key": indicator},
+        )
+    ).first()
+    return {
+        "label": entry.label if entry else None,
+        "unit": entry.unit if entry else None,
+        "period": period,
+        "temporal": parse_period(period).model_dump(mode="json") if period else None,
+    }
 
 
 @router.get("/place/{place_id}/peers/geometry")
@@ -86,6 +134,8 @@ async def get_peer_geometry(
         if place_row is None:
             raise HTTPException(status_code=404, detail="place not found")
         place_type = place_row.type
+        period = period or await _map_period(conn, indicator, place_type)
+        about = await _about_map(conn, indicator, period)
 
         rows = (
             await conn.execute(
@@ -97,15 +147,10 @@ async def get_peer_geometry(
                             p.name,
                             iv.value
                         FROM geography.place p
-                        LEFT JOIN LATERAL (
-                            SELECT v.value
-                            FROM data.indicator_value v
-                            WHERE v.place_id = p.id
-                              AND v.indicator_key = :indicator
-                              AND (COALESCE(:period, v.period) = v.period)
-                            ORDER BY v.period DESC
-                            LIMIT 1
-                        ) iv ON TRUE
+                        LEFT JOIN data.indicator_value iv
+                            ON iv.place_id = p.id
+                            AND iv.indicator_key = :indicator
+                            AND iv.period = :period
                         WHERE p.type = :place_type
                             AND p.id <> :place_id
                     ),
@@ -124,7 +169,7 @@ async def get_peer_geometry(
                         r.value,
                         r.rank,
                         r.n_with_values,
-                        ST_AsGeoJSON(p.geom) AS geojson
+                        ST_AsGeoJSON(p.geom, 5) AS geojson
                     FROM ranked r
                     JOIN geography.place p ON p.id = r.id
                     """
@@ -154,7 +199,7 @@ async def get_peer_geometry(
                 },
             }
         )
-    return {"type": "FeatureCollection", "features": features}
+    return {"type": "FeatureCollection", "features": features, **about}
 
 
 def _percentile_from_rank(rank: int | None, n: int) -> float | None:
@@ -174,9 +219,9 @@ async def get_children_geometry(
     child_type: str = Query(default="auto"),
 ) -> dict[str, object]:
     """FeatureCollection of current sub-areas (LSOAs or Scottish Data Zones)
-    coloured by an indicator. A LATERAL join picks the latest period per child
-    when `period` is omitted. Children without a value are excluded so the
-    caller can detect 'no sub-area data' and fall back to peer mode."""
+    coloured by an indicator, for one period: see `_map_period`. Children
+    without a value are excluded so the caller can detect 'no sub-area data' and
+    fall back to peer mode."""
     engine = request.app.state.engine
     async with engine.connect() as conn:
         available = await conn.execute(
@@ -186,24 +231,21 @@ async def get_children_geometry(
         indicator_row = available.first()
         geography_types = list(indicator_row.available_at) if indicator_row else []
         child_type = resolve_sub_area_type(place_id, child_type, geography_types)
+        period = period or await _map_period(conn, indicator, child_type)
+        about = await _about_map(conn, indicator, period)
         rows = (
             await conn.execute(
                 text(
                     """
                     SELECT c.id, c.name,
-                           ST_AsGeoJSON(c.geom) AS geojson,
+                           ST_AsGeoJSON(c.geom, 5) AS geojson,
                            iv.value
                     FROM geography.current_place_hierarchy h
                     JOIN geography.place c ON c.id = h.child_id
-                    LEFT JOIN LATERAL (
-                        SELECT v.value
-                        FROM data.indicator_value v
-                        WHERE v.place_id = c.id
-                          AND v.indicator_key = :indicator
-                          AND (COALESCE(:period, v.period) = v.period)
-                        ORDER BY v.period DESC
-                        LIMIT 1
-                    ) iv ON TRUE
+                    LEFT JOIN data.indicator_value iv
+                        ON iv.place_id = c.id
+                        AND iv.indicator_key = :indicator
+                        AND iv.period = :period
                     WHERE h.parent_id = :place_id
                       AND c.type = :child_type
                       AND c.geom IS NOT NULL
@@ -229,7 +271,7 @@ async def get_children_geometry(
                 "properties": {"id": r.id, "name": r.name, "value": float(r.value)},
             }
         )
-    return {"type": "FeatureCollection", "features": features}
+    return {"type": "FeatureCollection", "features": features, **about}
 
 
 @router.get("/geographies/{place_type}/geometry")
@@ -242,8 +284,8 @@ async def get_geographies_geometry(
 ) -> dict[str, object]:
     """GeoJSON FeatureCollection of ALL places of `place_type`, coloured by an
     indicator (value + percentile). The national counterpart to
-    `peers/geometry` (which is relative to one place). Latest period per place
-    when `period` is omitted. Large layers (lsoa21) require `large=true`."""
+    `peers/geometry` (which is relative to one place), for one period: see
+    `_map_period`. Large layers (lsoa21) require `large=true`."""
     if place_type in {"lsoa21", "dz22", "dz11"} and not large:
         raise HTTPException(
             status_code=422,
@@ -251,6 +293,8 @@ async def get_geographies_geometry(
         )
     engine = request.app.state.engine
     async with engine.connect() as conn:
+        period = period or await _map_period(conn, indicator, place_type)
+        about = await _about_map(conn, indicator, period)
         rows = (
             await conn.execute(
                 text(
@@ -258,15 +302,10 @@ async def get_geographies_geometry(
                     WITH area_values AS (
                         SELECT p.id, p.name, iv.value
                         FROM geography.place p
-                        LEFT JOIN LATERAL (
-                            SELECT v.value
-                            FROM data.indicator_value v
-                            WHERE v.place_id = p.id
-                              AND v.indicator_key = :indicator
-                              AND (COALESCE(:period, v.period) = v.period)
-                            ORDER BY v.period DESC
-                            LIMIT 1
-                        ) iv ON TRUE
+                        LEFT JOIN data.indicator_value iv
+                            ON iv.place_id = p.id
+                            AND iv.indicator_key = :indicator
+                            AND iv.period = :period
                         WHERE p.type = :place_type
                     ),
                     ranked AS (
@@ -276,7 +315,7 @@ async def get_geographies_geometry(
                         FROM area_values av
                     )
                     SELECT r.id, r.name, r.value, r.rank, r.n_with_values,
-                           ST_AsGeoJSON(p.geom) AS geojson
+                           ST_AsGeoJSON(p.geom, 5) AS geojson
                     FROM ranked r
                     JOIN geography.place p ON p.id = r.id
                     """
@@ -299,7 +338,7 @@ async def get_geographies_geometry(
                 },
             }
         )
-    return {"type": "FeatureCollection", "features": features}
+    return {"type": "FeatureCollection", "features": features, **about}
 
 
 @router.get("/place/{place_id}/amenities/geometry")

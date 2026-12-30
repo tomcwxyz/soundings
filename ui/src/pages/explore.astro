@@ -3,6 +3,7 @@
 // national choropleth. Increment 3 of the interactive-map epic.
 import Base from "../layouts/Base.astro";
 import { apiBase as ssrApiBase } from "../lib/api";
+import { TOPICS, topicOf } from "../lib/figures";
 
 // Public base for browser fetches (relative, proxied by Caddy).
 const publicApiBase =
@@ -12,23 +13,6 @@ const mapTilesUrl =
     ? process.env.SOUNDINGS_MAP_TILES_URL
     : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
-// Indicators that are stored per-area and so render as a choropleth. (Passthrough
-// indicators — OSM counts, air quality — have no per-area data to colour.)
-const CHOROPLETH_PREFIXES = [
-  "deprivation.",
-  "environment.greenspace.",
-  "food.ppfi.",
-  "population.",
-  "economy.active_companies_",
-  "economy.new_incorporations_12m",
-  "housing.affordability_ratio",
-  "housing.statutory_homelessness_rate",
-  "housing.temporary_accommodation_rate",
-  "health.life_expectancy",
-  "health.healthy_life_expectancy",
-  "health.under_75_mortality",
-  "health.smoking_prevalence",
-];
 // Levels we hold boundary geometry for (ward/constituency/country excluded).
 const GEOMETRY_LEVELS = ["lsoa21", "ltla24", "utla24", "region"];
 
@@ -36,6 +20,7 @@ interface CatalogueIndicator {
   key: string;
   label: string;
   available_at: string[];
+  mappable: boolean;
 }
 
 let indicators: Array<{ key: string; label: string; available_at: string[] }> = [];
@@ -45,24 +30,27 @@ try {
   if (!res.ok) throw new Error(`catalogue ${res.status}`);
   const body = (await res.json()) as { indicators: CatalogueIndicator[] };
   indicators = body.indicators
-    .filter((i) => CHOROPLETH_PREFIXES.some((p) => i.key.startsWith(p)))
+    .filter((i) => i.mappable)
     .map((i) => ({
       key: i.key,
       label: i.label,
       available_at: (i.available_at || []).filter((l) => GEOMETRY_LEVELS.includes(l)),
     }))
     .filter((i) => i.available_at.length > 0)
-    .sort((a, b) => a.key.localeCompare(b.key));
+    .sort((a, b) => a.label.localeCompare(b.label));
 } catch (err) {
   loadError = err instanceof Error ? err.message : String(err);
 }
+const topics = Object.entries(TOPICS)
+  .map(([key, name]) => ({ name, indicators: indicators.filter((i) => topicOf(i.key) === key) }))
+  .filter((topic) => topic.indicators.length > 0);
 ---
 
 <Base title="Explore map">
   <header class="explore-header">
     <h1>Explore the map</h1>
     <p class="text-muted">
-      Pick an indicator, explore how it varies across England, then focus into an area to compare neighbourhood patterns and local provision.
+      Choose a figure to see how it varies from place to place. For some, you can then look closer at the neighbourhoods in one council, and at local services there.
     </p>
   </header>
 
@@ -76,10 +64,14 @@ try {
         <label>
           <span>Indicator</span>
           <select id="explore-indicator">
-            {indicators.map((i) => (
-              <option value={i.key} selected={i.key === "deprivation.imd.score"}>
-                {i.label}
-              </option>
+            {topics.map((topic) => (
+              <optgroup label={topic.name}>
+                {topic.indicators.map((i) => (
+                  <option value={i.key} selected={i.key === "deprivation.imd.score"}>
+                    {i.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
@@ -105,7 +97,7 @@ try {
         ></div>
         <aside id="explore-panel" class="explore-panel">
           <p class="explore-panel-empty text-muted text-small">
-            Click an area on the map to see its details.
+            Select an area on the map to see its details.
           </p>
         </aside>
       </div>
@@ -124,7 +116,8 @@ try {
   )}
 </Base>
 
-<style>
+<style is:global>
+  /* Global, because explore_page.ts adds the panel's contents. */
   .explore-header {
     margin-bottom: var(--space-lg);
   }
@@ -179,6 +172,7 @@ try {
     align-self: flex-end;
     padding: var(--space-sm) var(--space-md);
     background: var(--color-surface);
+    color: var(--color-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     cursor: pointer;
@@ -227,6 +221,13 @@ try {
     border-bottom: 1px solid var(--color-border);
   }
   .explore-panel .panel-row .panel-label {
+    color: var(--color-text-muted);
+  }
+  .explore-panel .panel-value {
+    text-align: right;
+  }
+  .explore-panel .panel-value small {
+    display: block;
     color: var(--color-text-muted);
   }
   .explore-panel .panel-link {

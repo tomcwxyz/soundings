@@ -3,6 +3,8 @@
 from fastapi import APIRouter, Request
 from sqlalchemy import text
 
+from soundings.core.mappable import is_mappable
+
 router = APIRouter(prefix="/v1/catalogue")
 
 
@@ -40,6 +42,7 @@ async def list_indicators(request: Request) -> dict[str, object]:
                 "description": r.description,
                 "unit": r.unit,
                 "higher_is": r.higher_is,
+                "mappable": is_mappable(r.key),
                 "source_id": r.source_id,
                 "available_at": list(r.available_at or []),
                 "refresh_cadence": r.refresh_cadence,

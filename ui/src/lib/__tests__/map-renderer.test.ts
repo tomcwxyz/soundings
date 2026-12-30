@@ -10,6 +10,10 @@ import {
   amenityPopupHtml,
   choroplethSemantics,
   choroplethRankFractions,
+  choroplethLegendHtml,
+  areasToFit,
+  describeValue,
+  mapSubject,
 } from "../map-renderer";
 
 describe("amenityPopupHtml", () => {
@@ -165,5 +169,68 @@ describe("choropleth semantics", () => {
     const semantics = choroplethSemantics("population.total");
     expect(semantics.reverse).toBe(false);
     expect(choroplethRankFractions([10, 20], "population.total")).toEqual([0, 1]);
+  });
+});
+
+describe("what a map says", () => {
+  it("gives a value with its unit, and says when there is none", () => {
+    expect(describeValue(0.1315, "proportion")).toBe("13.2%");
+    expect(describeValue(3.721, "per 1,000 households")).toBe("3.7 per 1,000 households");
+    expect(describeValue(null, "proportion")).toBe("No figure");
+  });
+
+  it("reads the label, unit and period that come with the areas", () => {
+    const areas = {
+      type: "FeatureCollection" as const,
+      features: [],
+      label: "Adults who smoke",
+      unit: "proportion",
+      period: "2023-01 to 2025-12",
+      temporal: {
+        label: "2023-01 to 2025-12",
+        granularity: "range",
+        reference_start: "2023-01-01",
+        reference_end: "2025-12-31",
+      },
+    };
+    expect(mapSubject(areas, "x")).toEqual({
+      label: "Adults who smoke",
+      unit: "proportion",
+      when: "January 2023 to December 2025",
+    });
+    expect(mapSubject({ type: "FeatureCollection", features: [] }, "Fallback").label).toBe("Fallback");
+  });
+
+  it("explains the colours, and grey only if some places have no figure", () => {
+    const subject = { label: "Adults who smoke", unit: "proportion", when: "2025" };
+    const legend = choroplethLegendHtml(subject, [0.03, 0.197, null], "health.smoking_prevalence");
+    for (const words of ["Adults who smoke", "2025", "3.0%", "19.7%", "No figure"]) {
+      expect(legend).toContain(words);
+    }
+    expect(choroplethLegendHtml(subject, [0.03, 0.197], "health.smoking_prevalence")).not.toContain(
+      "No figure",
+    );
+    expect(choroplethLegendHtml(subject, [null], "health.smoking_prevalence")).toContain(
+      "No figures for this map",
+    );
+  });
+
+  it("shows the most deprived end first for Welsh ranks as well as English deciles", () => {
+    for (const key of ["deprivation.imd.decile", "deprivation.wimd2025.housing.rank"]) {
+      expect(choroplethSemantics(key).reverse).toBe(true);
+    }
+    expect(choroplethSemantics("deprivation.imd.score").reverse).toBe(false);
+  });
+
+  it("zooms to the places that have a figure", () => {
+    const area = (id: string, value: number | null): GeoJSON.Feature => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [0, 0] },
+      properties: { id, value },
+    });
+    const all = { type: "FeatureCollection" as const, features: [area("a", 1), area("b", null)] };
+    expect(areasToFit(all, "value").features.map((f) => f.properties?.id)).toEqual(["a"]);
+    const none = { type: "FeatureCollection" as const, features: [area("b", null)] };
+    expect(areasToFit(none, "value")).toBe(none);
   });
 });

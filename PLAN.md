@@ -42,6 +42,13 @@ See `docs/reviews/2026-11-09-runtime-review.md` for evidence and sequencing.
 - [x] Validate Welsh deprivation and OSCR imports against an isolated database.
 - [x] Complete Scottish geography import validation and runtime/public smoke checks.
 
+## Map — 30 December 2026
+
+- [x] Show crime, health and housing on the map; one list of mappable figures
+      (`server/soundings/core/mappable.py`).
+- [x] One period per map; units, period and gaps in the key.
+- [x] Use the open ONS neighbourhood layers (the old ones now need a token).
+
 ## Tasks
 
 - [x] Phase 0 — Repo scaffolding, schema, geography spine.
@@ -160,7 +167,7 @@ food hygiene ratings.
 | `cache_status` window estimated from cron via `_cron_to_window_days` | Avoids a new dep; falls back to 30 days for unrecognised patterns. Good enough for v1. | 2026-05-10 |
 | Local git identity = `Tom Watson <tom@good-ship.co.uk>` | Matches active session email. | 2026-05-09 |
 | IMD 2025 + IMD 2019 as parallel sources (`mhclg.imd2025`, `mhclg.imd2019`) | Both editions are useful; 2019 is the established baseline, 2025 is the new release. `fetch_indicator(period=None)` returns latest (2025) by default. Subclassing reuses the parser/loader logic. | 2026-05-11 |
-| IMD 2025 uses File 5 (Scores), IMD 2019 uses File 2 | MHCLG restructured the 2025 release: raw scores moved out of File 2 (now rank/decile only) into File 5. IMD 2019 still has scores + deciles in File 2. | 2026-05-11 |
+| IMD scores come from File 5 and the overall decile from File 1, for both editions | File 2 has ranks and deciles only, in both. An earlier version of this row said the 2019 one had scores; it does not. | 2026-12-30 |
 | IMD loader pre-filters rows by existing `geography.place` ids | Avoids FK violations during partial seeds (`make seed-light`) and absorbs minor LSOA boundary version mismatches between IMD editions and our geography spine. | 2026-05-11 |
 | `compare_places` defaults `comparison_basis="percentile"` | Spec §4.4 leaves the default open; percentile against same-type peers is the most useful "how does my place compare?" framing for downstream LLMs. | 2026-05-12 |
 | Passthrough peer-universe fan-out has soft budget 200 | Compare_places against >200 peers via real upstream calls is wasteful and slow; instead, rank only the caller's slice with a `BUDGET_CAVEAT` so the methodology is explicit. | 2026-05-12 |
@@ -185,8 +192,8 @@ food hygiene ratings.
       plausible IDs but only exercised at first integration test or tool use.
 - [x] IMD 2025 download URL in ADR-0002 — ~~confirm or fall back to 2019~~
       verified live 2026-05-11.
-- [ ] IMD 2025 deciles — File 2 (deciles/ranks) is not currently loaded for
-      the 2025 edition.
+- [x] IMD deciles — loaded from File 1 for both editions. The 2019 health and
+      education figures were ranks (File 2) stored as scores: now from File 5.
 - [ ] LTLA-filter for `make seed-light` — currently filters MYE+Census by
       place_filter; geography spine still loads full layers (minus LSOA/MSOA
       in light mode).

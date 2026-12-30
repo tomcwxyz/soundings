@@ -11,10 +11,18 @@ import {
   amenityLayerLabel,
   amenityLegendItems,
   amenityPopupHtml,
+  areasToFit,
+  choroplethLegendHtml,
   choroplethRankFractions,
-  choroplethSemantics,
-  colourDomain,
+  computeBounds,
+  createMap,
+  describeValue,
+  escapeHtml,
+  fitPadding,
   hasFiniteValues,
+  type MapSubject,
+  mapSubject,
+  outlineWidth,
 } from "./map-renderer";
 
 const ACCENT_GREEN = "#4a7c59";
@@ -79,95 +87,6 @@ export function prepareChoroplethFeatureCollection(
   };
 }
 
-function baseMapOptions(
-  container: HTMLElement,
-  tilesUrl?: string,
-): maplibregl.MapOptions {
-  const sources: Record<string, maplibregl.SourceSpecification> = {};
-  const layers: maplibregl.LayerSpecification[] = [];
-
-  if (tilesUrl) {
-    sources["base-tiles"] = {
-      type: "raster",
-      tiles: [tilesUrl],
-      tileSize: 256,
-      attribution: "© OpenStreetMap contributors",
-    };
-    layers.push({
-      id: "base",
-      type: "raster",
-      source: "base-tiles",
-    });
-  }
-
-  return {
-    container,
-    style: {
-      version: 8,
-      sources,
-      layers,
-    },
-    attributionControl: tilesUrl ? {} : false,
-    dragRotate: false,
-    touchZoomRotate: false,
-    keyboard: false,
-  };
-}
-
-function computeBounds(geojson: GeoJSON.GeoJSON): maplibregl.LngLatBoundsLike {
-  let minLng = Infinity;
-  let minLat = Infinity;
-  let maxLng = -Infinity;
-  let maxLat = -Infinity;
-
-  const visitCoords = (coords: unknown): void => {
-    if (!Array.isArray(coords)) return;
-    if (
-      coords.length >= 2 &&
-      typeof coords[0] === "number" &&
-      typeof coords[1] === "number"
-    ) {
-      const lng = coords[0];
-      const lat = coords[1];
-      minLng = Math.min(minLng, lng);
-      minLat = Math.min(minLat, lat);
-      maxLng = Math.max(maxLng, lng);
-      maxLat = Math.max(maxLat, lat);
-      return;
-    }
-    for (const child of coords) visitCoords(child);
-  };
-
-  const visitGeometry = (geometry: GeoJSON.Geometry | null): void => {
-    if (!geometry) return;
-    if (geometry.type === "GeometryCollection") {
-      for (const child of geometry.geometries) visitGeometry(child);
-      return;
-    }
-    visitCoords(geometry.coordinates);
-  };
-
-  if (geojson.type === "FeatureCollection") {
-    for (const feature of geojson.features) visitGeometry(feature.geometry);
-  } else if (geojson.type === "Feature") {
-    visitGeometry(geojson.geometry);
-  } else {
-    visitGeometry(geojson);
-  }
-
-  if (!Number.isFinite(minLng)) return [[-1, 51], [1, 52]];
-  return [[minLng, minLat], [maxLng, maxLat]];
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function pointLayerId(layer: string): string {
   return "interactive-amenity-" + layer.replace(/[^a-zA-Z0-9_-]/g, "-");
 }
@@ -193,11 +112,12 @@ export class InteractiveMap {
   private readonly legend: HTMLElement;
 
   private currentValueKey = "value";
-  private currentLabel = "Value";
+  private subject: MapSubject = { label: "Value", unit: "" };
   private selectedPlaceId: string | null = null;
   private comparisonPlaceIds: string[] = [];
   private choroplethInitialised = false;
   private hasFitted = false;
+  private movedByPerson = false;
   private amenityLayerIds = new Map<string, string>();
   private amenityLayersBound = new Set<string>();
   private activeAmenityLayers: string[] = [];
@@ -209,11 +129,10 @@ export class InteractiveMap {
     this.legend = document.createElement("div");
     this.legend.className = "map-legend choropleth-legend";
 
-    this.map = new maplibregl.Map(baseMapOptions(container, options.tilesUrl));
-    this.map.addControl(
-      new maplibregl.NavigationControl({ showCompass: false }),
-      "bottom-right",
-    );
+    this.map = createMap(container, options.tilesUrl);
+    this.map.on("movestart", (event) => {
+      if (event.originalEvent) this.movedByPerson = true;
+    });
 
     this.ready = new Promise((resolve) => {
       this.map.on("load", () => resolve());
@@ -224,7 +143,7 @@ export class InteractiveMap {
     await this.ready;
 
     this.currentValueKey = state.valueKey;
-    this.currentLabel = state.label;
+    this.subject = mapSubject(state.featureCollection, state.label);
 
     const prepared = prepareChoroplethFeatureCollection(
       state.featureCollection,
@@ -235,7 +154,6 @@ export class InteractiveMap {
       (feature) => feature.properties?.[state.valueKey] as number | null | undefined,
     );
     const hasData = hasFiniteValues(values);
-    const semantics = choroplethSemantics(state.indicatorKey);
 
     if (!this.choroplethInitialised) {
       this.map.addSource(CHOROPLETH_SOURCE, {
@@ -319,48 +237,38 @@ export class InteractiveMap {
           ]
     ) as maplibregl.ExpressionSpecification | string;
 
+    this.hoverPopup.remove();
     this.map.setPaintProperty(CHOROPLETH_FILL, "fill-color", fillColor);
+    this.map.setPaintProperty(
+      CHOROPLETH_OUTLINE,
+      "line-width",
+      outlineWidth(prepared.features.length),
+    );
     this.map.setPaintProperty(
       CHOROPLETH_FILL,
       "fill-opacity",
       hasData ? 0.85 : 0.3,
     );
 
-    if (hasData) {
-      const [min, , max] = colourDomain(values);
-      const leftValue = semantics.reverse ? max : min;
-      const rightValue = semantics.reverse ? min : max;
-      const leftMeaning = semantics.reverse
-        ? semantics.highValueLabel
-        : semantics.lowValueLabel;
-      const rightMeaning = semantics.reverse
-        ? semantics.lowValueLabel
-        : semantics.highValueLabel;
-
-      this.choroplethLegendHtml =
-        `<span class="legend-label">${escapeHtml(state.label)}</span>` +
-        `<span class="legend-gradient"></span>` +
-        `<span class="legend-scale">` +
-        `<span><strong>${leftValue.toLocaleString("en-GB")}</strong><small>${escapeHtml(leftMeaning)}</small></span>` +
-        `<span class="legend-scale-right"><strong>${rightValue.toLocaleString("en-GB")}</strong><small>${escapeHtml(rightMeaning)}</small></span>` +
-        `</span>` +
-        `<span class="legend-note">${escapeHtml(semantics.note)}</span>`;
-    } else {
-      this.choroplethLegendHtml =
-        `<span class="legend-label">${escapeHtml(state.label)}</span>` +
-        `<span class="legend-note">No values are available for this view.</span>`;
-    }
+    this.choroplethLegendHtml = choroplethLegendHtml(
+      this.subject,
+      values,
+      state.indicatorKey,
+    );
 
     this.renderLegend();
     this.setComparisonPlaceIds(this.comparisonPlaceIds);
     this.setSelectedPlaceId(this.selectedPlaceId);
 
-    if (state.fit || !this.hasFitted) {
-      this.map.fitBounds(computeBounds(prepared), {
-        padding: 28,
+    // Figures can cover different places (England, or England and Wales), so follow
+    // them, unless the person has moved the map to look at somewhere.
+    if (state.fit || !this.hasFitted || !this.movedByPerson) {
+      this.map.fitBounds(computeBounds(areasToFit(prepared, state.valueKey)), {
+        padding: fitPadding(this.container, this.legend),
         duration: this.hasFitted ? 350 : 0,
       });
       this.hasFitted = true;
+      this.movedByPerson = false;
     }
   }
 
@@ -486,15 +394,12 @@ export class InteractiveMap {
         (properties[PLACE_ID_KEY] as string | undefined) ??
         "—";
       const rawValue = properties[this.currentValueKey];
-      const displayValue =
-        typeof rawValue === "number"
-          ? rawValue.toLocaleString("en-GB")
-          : String(rawValue ?? "—");
+      const displayValue = describeValue(rawValue, this.subject.unit);
 
       this.hoverPopup
         .setLngLat(event.lngLat)
         .setHTML(
-          `<div style="font-family:system-ui,sans-serif"><strong>${escapeHtml(name)}</strong><br/>${escapeHtml(this.currentLabel)}: ${escapeHtml(displayValue)}</div>`,
+          `<div style="font-family:system-ui,sans-serif"><strong>${escapeHtml(name)}</strong><br/>${escapeHtml(this.subject.label)}: ${escapeHtml(displayValue)}</div>`,
         )
         .addTo(this.map);
       this.map.getCanvas().style.cursor = "pointer";

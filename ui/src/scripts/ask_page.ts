@@ -574,17 +574,6 @@
 
         // map -----------------------------------------------------------------
 
-        let maplibreCssLoaded = false;
-        function ensureMaplibreCss() {
-          if (maplibreCssLoaded) return;
-          maplibreCssLoaded = true;
-          const link = document.createElement("link");
-          link.rel = "stylesheet";
-          link.href =
-            "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css";
-          document.head.appendChild(link);
-        }
-
         async function renderMapBlock(
           host: HTMLElement,
           block: { type: string; [k: string]: unknown },
@@ -602,7 +591,6 @@
             showBlockError(host, "Map block missing place_id.");
             return;
           }
-          ensureMaplibreCss();
           const container = document.createElement("div");
           container.className = "map-container";
           host.appendChild(container);
@@ -627,8 +615,10 @@
                 );
                 if (fc.features && fc.features.length > 0) return fc;
               }
+              // Every place of the same kind, this one included.
+              const placeType = mapPlaceId.split(":")[0]!;
               return getJSON<GeoJSON.FeatureCollection>(
-                `/v1/place/${encodeURIComponent(mapPlaceId)}/peers/geometry${q}`,
+                `/v1/geographies/${encodeURIComponent(placeType)}/geometry${q}&large=true`,
                 apiBase,
               );
             };
@@ -680,6 +670,7 @@
               renderChoroplethMap(container, fc, "value", {
                 label: prettyKey(indicatorKey),
                 indicatorKey,
+                selectedPlaceId: mapPlaceId,
                 tilesUrl: mapTilesUrl || undefined,
                 points,
               });
@@ -723,6 +714,7 @@
               renderChoroplethMap(container, fc, "value", {
                 label: prettyKey(indicatorKey),
                 indicatorKey,
+                selectedPlaceId: mapPlaceId,
                 tilesUrl: mapTilesUrl || undefined,
               });
             } else {

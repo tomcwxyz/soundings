@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from soundings.adapters.charity_commission import CharityCommissionAdapter
 from soundings.adapters.companies_house import CompaniesHouseAdapter
@@ -190,6 +191,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+# Outermost, so it sees finished responses. Boundaries compress to about a third.
+# Streams (text/event-stream) are left alone by Starlette.
+app.add_middleware(GZipMiddleware, minimum_size=10_000, compresslevel=4)
 app.include_router(health_router)
 app.include_router(tools_router)
 app.include_router(ask_router)

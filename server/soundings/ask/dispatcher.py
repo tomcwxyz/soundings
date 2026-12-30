@@ -18,6 +18,7 @@ from sqlalchemy import text
 from soundings.ask.blocks import AnswerBlock, ComposeAnswerArgs
 from soundings.contracts.observation import GetObservationsInput
 from soundings.contracts.source_ref import SourceRef
+from soundings.core.mappable import is_mappable
 from soundings.tools.compare_places import (
     ComparePlacesInput,
     compare_places,
@@ -126,30 +127,6 @@ logger = logging.getLogger(__name__)
 # Validates a single block in isolation, so one malformed block can be dropped
 # without failing the whole answer (see _parse_compose_answer).
 _ANSWER_BLOCK_ADAPTER: TypeAdapter[Any] = TypeAdapter(AnswerBlock)
-
-# Indicator prefixes with per-area choropleth data (see the "Do NOT
-# choropleth infrastructure.* ..." guidance in prompts.py). Keep this in sync
-# with that prompt text — it's the code-level backstop for when the model
-# ignores the instruction. Everything else (notably infrastructure.* OSM
-# counts, which are fetched live per place rather than bulk-backfilled across
-# peers, and environment.air_quality.*, which has no stored per-area
-# series) renders as a mostly-null, visually broken map.
-_CHOROPLETH_ELIGIBLE_PREFIXES = (
-    "deprivation.",
-    "environment.greenspace.",
-    "food.ppfi.",
-    "economy.active_companies_",
-    "economy.new_incorporations_12m",
-    "population.",
-    "crime.",
-    "housing.affordability_ratio",
-    "housing.statutory_homelessness_rate",
-    "housing.temporary_accommodation_rate",
-    "health.life_expectancy",
-    "health.healthy_life_expectancy",
-    "health.under_75_mortality",
-    "health.smoking_prevalence",
-)
 
 TERMINAL_TOOL = "compose_answer"
 
@@ -268,9 +245,7 @@ class ToolDispatcher:
             if key is None:
                 kept.append(block)
                 continue
-            choropleth_ineligible = block.type == "map" and not key.startswith(
-                _CHOROPLETH_ELIGIBLE_PREFIXES
-            )
+            choropleth_ineligible = block.type == "map" and not is_mappable(key)
             if key not in known or choropleth_ineligible:
                 if block.type == "map":
                     block.indicator_key = None  # fall back to a boundary map

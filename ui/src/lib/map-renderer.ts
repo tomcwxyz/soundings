@@ -10,7 +10,10 @@
 //   --color-bg      #faf9f6  (cream)
 
 import maplibregl, { type Popup } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { PALETTE } from "./chart";
+import { describeFigure, describePeriod } from "./figures";
+import type { TemporalExtent } from "./types";
 
 const ACCENT_GREEN = "#4a7c59";
 const CREAM = "#faf9f6";
@@ -67,28 +70,28 @@ export interface ChoroplethSemantics {
  * deliberately neutral for most indicators, but some deciles run in the
  * opposite direction: a lower number represents greater need/priority. */
 export function choroplethSemantics(indicatorKey?: string): ChoroplethSemantics {
-  if (
-    indicatorKey?.startsWith("food.ppfi.") ||
-    indicatorKey === "deprivation.imd.decile"
-  ) {
+  if (indicatorKey?.startsWith("food.ppfi.")) {
     return {
       reverse: true,
-      lowValueLabel: indicatorKey.startsWith("food.ppfi.")
-        ? "Highest priority"
-        : "Most deprived",
-      highValueLabel: indicatorKey.startsWith("food.ppfi.")
-        ? "Lowest priority"
-        : "Least deprived",
-      note: indicatorKey.startsWith("food.ppfi.")
-        ? "PPFI decile 1 is highest priority. Colours show relative rank."
-        : "IMD decile 1 is most deprived. Colours show relative rank.",
+      lowValueLabel: "Highest priority",
+      highValueLabel: "Lowest priority",
+      note: "PPFI decile 1 is highest priority. Coloured by rank.",
+    };
+  }
+  // In both the English and Welsh indexes, 1 is the most deprived.
+  if (indicatorKey?.startsWith("deprivation.") && /\.(decile|rank)$/.test(indicatorKey)) {
+    return {
+      reverse: true,
+      lowValueLabel: "Most deprived",
+      highValueLabel: "Least deprived",
+      note: "1 is most deprived. Coloured by rank.",
     };
   }
   return {
     reverse: false,
     lowValueLabel: "Lower value",
     highValueLabel: "Higher value",
-    note: "Colours show relative rank, not equal value intervals.",
+    note: "Coloured by rank, not by size of gap.",
   };
 }
 
@@ -103,11 +106,114 @@ export function choroplethRankFractions(
   return ranks.map((rank) => (rank === null ? null : 1 - rank));
 }
 
+/** What the values on a map are, as the geometry endpoints describe them. */
+export interface MapSubject {
+  label: string;
+  unit: string;
+  /** In words, e.g. "January 2023 to December 2025". */
+  when?: string;
+}
+
+/** Reads the label, unit and period that come with a map's areas. */
+export function mapSubject(
+  collection: GeoJSON.FeatureCollection,
+  fallbackLabel: string,
+): MapSubject {
+  const about = collection as {
+    label?: string | null;
+    unit?: string | null;
+    period?: string | null;
+    temporal?: TemporalExtent | null;
+  };
+  return {
+    label: about.label ?? fallbackLabel,
+    unit: about.unit ?? "",
+    when: about.period ? describePeriod(about.period, about.temporal) : undefined,
+  };
+}
+
+/** A value with its unit, e.g. "13.2%" or "3.7 per 1,000 households". */
+export function describeValue(value: unknown, unit: string): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "No figure";
+  const { figure, after } = describeFigure(value, unit);
+  return after ? `${figure} ${after}` : figure;
+}
+
+/** The colour scale: what it shows, for when, and what each end means. */
+export function choroplethLegendHtml(
+  subject: MapSubject,
+  values: Array<number | null | undefined>,
+  indicatorKey: string,
+): string {
+  const heading = (...details: Array<string | undefined>) => {
+    const note = details.filter(Boolean).join(" · ");
+    return (
+      `<span class="legend-label">${escapeHtml(subject.label)}</span>` +
+      (note ? `<span class="legend-note">${escapeHtml(note)}</span>` : "")
+    );
+  };
+  if (!hasFiniteValues(values)) {
+    return heading(subject.when) + `<span class="legend-note">No figures for this map.</span>`;
+  }
+  const semantics = choroplethSemantics(indicatorKey);
+  const [min, , max] = colourDomain(values);
+  const ends = [
+    { value: min, meaning: semantics.lowValueLabel },
+    { value: max, meaning: semantics.highValueLabel },
+  ];
+  if (semantics.reverse) ends.reverse();
+  // The rest of the unit is said once, not at both ends.
+  const { after } = describeFigure(max, subject.unit);
+  const [left, right] = ends.map(
+    (end) =>
+      `<strong>${escapeHtml(describeFigure(end.value, subject.unit).figure)}</strong>` +
+      `<small>${escapeHtml(end.meaning)}</small>`,
+  );
+  const gaps = values.some((v) => typeof v !== "number")
+    ? `<span class="legend-item"><span class="legend-swatch" style="background:${NO_DATA_FILL}"></span>No figure</span>`
+    : "";
+  return (
+    heading(subject.when, after) +
+    `<span class="legend-gradient"></span>` +
+    `<span class="legend-scale"><span>${left}</span><span class="legend-scale-right">${right}</span></span>` +
+    gaps +
+    `<span class="legend-note">${escapeHtml(semantics.note)}</span>`
+  );
+}
+
+/** The areas worth showing: those with a figure, or all if none has. Otherwise a
+ *  map of England would be drawn small, to fit in Shetland. */
+export function areasToFit(
+  collection: GeoJSON.FeatureCollection,
+  valueKey: string,
+): GeoJSON.FeatureCollection {
+  const valued = collection.features.filter(
+    (f) => f.geometry && typeof f.properties?.[valueKey] === "number",
+  );
+  return valued.length > 0 ? { type: "FeatureCollection", features: valued } : collection;
+}
+
+/** Outlines between areas. With thousands of neighbourhoods they would hide the
+ *  colours in towns and cities, so those appear only on zooming in. */
+export function outlineWidth(areas: number): number | maplibregl.ExpressionSpecification {
+  return areas > 2000 ? ["interpolate", ["linear"], ["zoom"], 8, 0, 11, 0.5] : 0.5;
+}
+
+/** Room around the areas. On a narrow map the legend would cover some of them, so
+ *  it gets its own space underneath. */
+export function fitPadding(
+  container: HTMLElement,
+  legend: HTMLElement,
+): { top: number; right: number; bottom: number; left: number } {
+  const narrow = container.clientWidth < 700;
+  return { top: 20, right: 20, bottom: narrow ? legend.offsetHeight + 20 : 20, left: 20 };
+}
+
 // Shared base-map options: no tile source (solid background via CSS), no
 // rotation, zoom controls in the bottom-right. When `tilesUrl` is provided, a
 // raster OSM base layer is added; otherwise the map renders tile-less (as
 // before) so existing tests and SSR keep working unchanged.
-function baseMapOptions(
+export function baseMapOptions(
   container: HTMLElement,
   tilesUrl?: string,
 ): maplibregl.MapOptions {
@@ -135,9 +241,19 @@ function baseMapOptions(
     },
     attributionControl: tilesUrl ? {} : false,
     dragRotate: false,
-    touchZoomRotate: false,
-    keyboard: false,
+    // Pinch to zoom, and arrow and +/- keys. North stays up: see createMap.
+    touchZoomRotate: true,
+    keyboard: true,
   };
+}
+
+export function createMap(container: HTMLElement, tilesUrl?: string): maplibregl.Map {
+  const map = new maplibregl.Map(baseMapOptions(container, tilesUrl));
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+  map.touchPitch.disable();
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  return map;
 }
 
 function featureBounds(geojson: GeoJSON.GeoJSON): maplibregl.LngLatBoundsLike {
@@ -163,7 +279,7 @@ export function colourDomain(
   return [min, (min + max) / 2, max];
 }
 
-function computeBounds(geojson: GeoJSON.GeoJSON): maplibregl.LngLatBoundsLike {
+export function computeBounds(geojson: GeoJSON.GeoJSON): maplibregl.LngLatBoundsLike {
   let minLng = Infinity;
   let minLat = Infinity;
   let maxLng = -Infinity;
@@ -236,9 +352,7 @@ export function renderPlaceMap(
   geojson: GeoJSON.Feature,
   options: RenderPlaceMapOptions = {},
 ): () => void {
-  const map = new maplibregl.Map(
-    baseMapOptions(container, options.tilesUrl),
-  );
+  const map = createMap(container, options.tilesUrl);
 
   const sourceId = "place";
   const fillId = "place-fill";
@@ -269,8 +383,6 @@ export function renderPlaceMap(
 
     map.fitBounds(featureBounds(geojson), { padding: 20 });
   });
-
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
   return () => map.remove();
 }
@@ -323,9 +435,7 @@ export function renderChoroplethMap(
   valueKey: string,
   options: RenderChoroplethMapOptions = {},
 ): () => void {
-  const map = new maplibregl.Map(
-    baseMapOptions(container, options.tilesUrl),
-  );
+  const map = createMap(container, options.tilesUrl);
 
   const sourceId = "choropleth";
   const fillId = "choropleth-fill";
@@ -337,14 +447,12 @@ export function renderChoroplethMap(
   const values = featureCollection.features.map(
     (f) => (f.properties?.[valueKey] as number | null | undefined),
   );
-  const [domMin, , domMax] = colourDomain(values);
   const hasData = hasFiniteValues(values);
 
   // Colour by rank, not raw value: geographic indicators are often heavily
   // skewed (one rural outlier dwarfs the rest), so a linear value ramp crushes
   // most areas into a single shade. Rank/quantile colouring spreads contrast
   // evenly. Each feature carries its rank in [0,1] as `__rank`.
-  const semantics = choroplethSemantics(options.indicatorKey ?? valueKey);
   const ranks = choroplethRankFractions(values, options.indicatorKey ?? valueKey);
   const RANK_KEY = "__rank";
   const PLACE_ID_KEY = "__place_id";
@@ -382,29 +490,13 @@ export function renderChoroplethMap(
         ]
   ) as unknown as maplibregl.ExpressionSpecification;
 
-  // Legend built up front (referenced by the async load handler below). The
-  // choropleth gradient row is added only when there's data; amenity swatch
-  // rows are appended once the point layers load.
+  const subject = mapSubject(featureCollection, options.label ?? valueKey);
+
+  // Legend built up front (referenced by the async load handler below).
+  // Amenity swatch rows are appended once the point layers load.
   const legend = document.createElement("div");
   legend.className = "map-legend choropleth-legend";
-  if (hasData) {
-    const leftValue = semantics.reverse ? domMax : domMin;
-    const rightValue = semantics.reverse ? domMin : domMax;
-    const leftMeaning = semantics.reverse
-      ? semantics.highValueLabel
-      : semantics.lowValueLabel;
-    const rightMeaning = semantics.reverse
-      ? semantics.lowValueLabel
-      : semantics.highValueLabel;
-    legend.innerHTML =
-      `<span class="legend-label">${escapeHtml(options.label ?? valueKey)}</span>` +
-      `<span class="legend-gradient"></span>` +
-      `<span class="legend-scale">` +
-      `<span><strong>${leftValue.toLocaleString("en-GB")}</strong><small>${escapeHtml(leftMeaning)}</small></span>` +
-      `<span class="legend-scale-right"><strong>${rightValue.toLocaleString("en-GB")}</strong><small>${escapeHtml(rightMeaning)}</small></span>` +
-      `</span>` +
-      `<span class="legend-note">${escapeHtml(semantics.note)}</span>`;
-  }
+  legend.innerHTML = choroplethLegendHtml(subject, values, options.indicatorKey ?? valueKey);
 
   const amenityPopup = options.points
     ? new maplibregl.Popup({ closeButton: false, closeOnClick: false })
@@ -429,7 +521,7 @@ export function renderChoroplethMap(
       source: sourceId,
       paint: {
         "line-color": "#ffffff",
-        "line-width": 0.5,
+        "line-width": outlineWidth(featureCollection.features.length),
       },
     });
 
@@ -456,13 +548,11 @@ export function renderChoroplethMap(
       wireLegendToggles(map, legend);
     }
 
-    // Append the legend once its content is settled (gradient and/or amenity
-    // rows). Skip only when there's nothing to show.
-    if (legend.childNodes.length > 0 && !legend.parentElement) {
-      container.appendChild(legend);
-    }
+    container.appendChild(legend);
 
-    map.fitBounds(featureBounds(featureCollection), { padding: 20 });
+    map.fitBounds(featureBounds(areasToFit(featureCollection, valueKey)), {
+      padding: fitPadding(container, legend),
+    });
   });
 
   // Hover popup with place name + value.
@@ -470,8 +560,6 @@ export function renderChoroplethMap(
     closeButton: false,
     closeOnClick: false,
   });
-
-  let hoveredId: string | number | undefined;
 
   map.on("mousemove", fillId, (e) => {
     const features = map.queryRenderedFeatures(e.point, { layers: [fillId] });
@@ -484,26 +572,16 @@ export function renderChoroplethMap(
       (props.place_id as string | undefined) ??
       "—";
     const rawValue = props[valueKey];
-    const displayValue =
-      typeof rawValue === "number" ? rawValue.toLocaleString("en-GB") : String(rawValue ?? "—");
-    const label = options.label ?? valueKey;
+    const displayValue = describeValue(rawValue, subject.unit);
     popup.setHTML(
-      `<div style="font-family:system-ui,sans-serif"><strong>${escapeHtml(placeName)}</strong><br/>${escapeHtml(label)}: ${escapeHtml(displayValue)}</div>`,
+      `<div style="font-family:system-ui,sans-serif"><strong>${escapeHtml(placeName)}</strong><br/>${escapeHtml(subject.label)}: ${escapeHtml(displayValue)}</div>`,
     );
-    const coords = (f.geometry as GeoJSON.Point | undefined)?.coordinates;
-    if (coords) {
-      popup.setLngLat(coords as [number, number]);
-    } else {
-      popup.setLngLat(e.lngLat);
-    }
-    popup.addTo(map);
-    hoveredId = f.id;
+    popup.setLngLat(e.lngLat).addTo(map);
     map.getCanvas().style.cursor = "pointer";
   });
 
   map.on("mouseleave", fillId, () => {
     popup.remove();
-    hoveredId = undefined;
     map.getCanvas().style.cursor = "";
   });
 
@@ -523,8 +601,7 @@ export function renderChoroplethMap(
       (props.place_id as string | undefined) ??
       "—";
     const rawValue = props[valueKey];
-    const displayValue =
-      typeof rawValue === "number" ? rawValue.toLocaleString("en-GB") : String(rawValue ?? "—");
+    const displayValue = describeValue(rawValue, subject.unit);
     const placeId =
       (props.id as string | undefined) ?? (props.place_id as string | undefined);
 
@@ -547,15 +624,13 @@ export function renderChoroplethMap(
       .setHTML(
         placePopupHtml({
           name: placeName,
-          label: options.label ?? valueKey,
+          label: subject.label,
           value: displayValue,
           placeId,
         }),
       )
       .addTo(map);
   });
-
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
   return () => {
     popup.remove();
@@ -714,7 +789,7 @@ export function renderAmenityMap(
   points: GeoJSON.FeatureCollection,
   options: { tilesUrl?: string } = {},
 ): () => void {
-  const map = new maplibregl.Map(baseMapOptions(container, options.tilesUrl));
+  const map = createMap(container, options.tilesUrl);
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
   let legend: HTMLElement | null = null;
 
@@ -741,8 +816,6 @@ export function renderAmenityMap(
     map.fitBounds(featureBounds(boundary), { padding: 20 });
   });
 
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-
   return () => {
     popup.remove();
     legend?.remove();
@@ -762,7 +835,7 @@ export function renderOrganisationMap(
   points: GeoJSON.FeatureCollection,
   options: { tilesUrl?: string } = {},
 ): () => void {
-  const map = new maplibregl.Map(baseMapOptions(container, options.tilesUrl));
+  const map = createMap(container, options.tilesUrl);
   let legend: HTMLElement | null = null;
 
   map.on("load", () => {
@@ -864,15 +937,13 @@ export function renderOrganisationMap(
     map.fitBounds(featureBounds(boundary), { padding: 20 });
   });
 
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-
   return () => {
     legend?.remove();
     map.remove();
   };
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

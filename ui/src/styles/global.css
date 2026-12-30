@@ -257,6 +257,11 @@ th {
 }
 
 
+/* Buttons and grids set their own display, which would otherwise win. */
+[hidden] {
+  display: none !important;
+}
+
 /* Shared map UI */
 .map-container {
   position: relative;

@@ -279,6 +279,38 @@ async def test_geographies_geometry_returns_all_areas_of_type() -> None:
     assert darlington["geometry"] is None
 
 
+async def test_map_uses_one_period_for_every_place() -> None:
+    """A place with only an older figure is left blank, not coloured by it."""
+    await _seed_places_with_geometry()
+    async with get_engine().begin() as conn:
+        for pid, period, value in (
+            ("ltla24:E06000001", "2025", 110),
+            ("ltla24:E06000004", "2025", 210),
+            ("ltla24:E06000001", "2026", 120),  # so far published for only one place
+        ):
+            await conn.execute(
+                text(
+                    "INSERT INTO data.indicator_value (place_id, indicator_key, period, value, "
+                    "source_id, retrieved_at, caveats) VALUES (:pid, 'population.total', :period, "
+                    ":value, 'ons.mid_year_estimates', now(), '[]')"
+                ),
+                {"pid": pid, "period": period, "value": value},
+            )
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.get(
+                "/v1/geographies/ltla24/geometry", params={"indicator": "population.total"}
+            )
+    body = response.json()
+    assert {f["properties"]["id"]: f["properties"]["value"] for f in body["features"]} == {
+        "ltla24:E06000001": 110,
+        "ltla24:E06000004": 210,
+        "ltla24:E06000005": None,
+    }
+    assert (body["period"], body["unit"]) == ("2025", "people")
+    assert body["temporal"]["reference_end"] == "2025-12-31"
+
+
 async def test_geographies_geometry_defaults_to_latest_period_when_omitted() -> None:
     await _seed_places_with_geometry()
     async with app.router.lifespan_context(app):
