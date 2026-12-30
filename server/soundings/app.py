@@ -18,6 +18,7 @@ from soundings.adapters.givefood.adapter import GiveFoodAdapter
 from soundings.adapters.gov_wales_wimd2025.loader import Wimd2025Loader
 from soundings.adapters.mhclg_imd2025.adapter import MhclgImd2019Adapter, MhclgImd2025Adapter
 from soundings.adapters.ohid_fingertips.adapter import OhidFingertipsAdapter
+from soundings.adapters.ons_affordability import OnsAffordabilityAdapter
 from soundings.adapters.ons_aps.adapter import OnsApsAdapter
 from soundings.adapters.ons_census2021.adapter import OnsCensus2021Adapter
 from soundings.adapters.ons_crime import OnsCrimeAdapter
@@ -92,6 +93,7 @@ def build_adapter_registry(engine: object) -> AdapterRegistry:
     registry.register("dfe.explore", DfeExploreAdapter)
     registry.register("ons.aps", OnsApsAdapter)
     registry.register("ons.crime", OnsCrimeAdapter)
+    registry.register("ons.affordability", OnsAffordabilityAdapter)
     registry.register("openaq", OpenAqAdapter)
     registry.register("openweather", OpenWeatherAdapter)
     registry.register("osm_overpass", OsmOverpassAdapter)

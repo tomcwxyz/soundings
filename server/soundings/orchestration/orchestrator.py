@@ -1601,7 +1601,7 @@ def _latest_shared_period(counts: dict[str, int]) -> str | None:
 
 def _is_count_unit(unit: str) -> bool:
     """False for units that are already rates, averages, scores or positions."""
-    if " per " in f" {unit}" or unit.startswith("decile"):
+    if " per " in f" {unit}" or unit.startswith(("decile", "times ")):
         return False
     return unit not in {"proportion", "score", "rank", "ratio", "years", "µg/m³"}
 

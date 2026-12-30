@@ -323,16 +323,15 @@ questions:
     question: "How affordable is housing in Bristol compared with similar places?"
     places: ["Bristol"]
     intent: compare
-    expected: partial
+    expected: supported
     tags: [housing, affordability, peers]
     required_tools: [find_place, compare_places]
-    required_indicators: []
-    candidate_indicator_keys: [housing.affordability_ratio]
+    required_indicators: [housing.affordability_ratio]
+    candidate_indicator_keys: []
     expected_blocks: [text, compare-chart]
     success_criteria:
-      - "If data are unavailable, says so rather than substituting another housing measure."
-      - "If available, explains what the ratio means."
-    known_gap: "The affordability ratio was withdrawn: the dataset behind it counted jobs, not house prices."
+      - "Explains what the ratio means."
+      - "Says that it is about buying a home, not renting."
 
   - id: Q24
     question: "What has got noticeably worse in Sunderland in the last few years?"

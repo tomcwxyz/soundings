@@ -205,8 +205,8 @@ food hygiene ratings.
 - [x] Nomis codes — all checked against the live API 2026-12-23. Pay now uses
       full-time weekly pay, unemployment is 16+, under 18 sums ages 0-17 and
       density comes from Census 2021 (TS006).
-- [ ] Housing affordability — withdrawn 2026-12-23: NM_173_1 counts jobs. ONS
-      publishes the ratio as a spreadsheet, so it needs its own loader.
+- [x] Housing affordability — ONS house price to residence-based earnings ratios,
+      median and lower quartile, 2002 onwards.
 - [x] Ask limits — per visitor (hour and day) and a daily budget; see `.env.example`.
 - [x] Census and mid-year population loads — fetch up to 100 places per request.
 - [x] Compare page — search for up to five places by name, pick topics, and see figures side

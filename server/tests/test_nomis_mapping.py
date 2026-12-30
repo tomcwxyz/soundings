@@ -44,10 +44,10 @@ def test_nomis_codes_measure_what_the_labels_say() -> None:
     assert (density.source_id, density.dataset_id) == ("ons.census2021", "NM_2026_1")
 
 
-def test_indicators_without_a_sound_source_stay_withdrawn() -> None:
+def test_affordability_does_not_come_from_nomis() -> None:
+    """The Nomis dataset once used for it counts jobs."""
     mapped = {m.indicator_key for m in load_nomis_mapping(NOMIS_YAML)}
-    listed = {ind.key for ind in load_indicators_yaml(INDICATORS_YAML)}
-    assert "housing.affordability_ratio" not in mapped | listed
+    assert "housing.affordability_ratio" not in mapped
 
 
 def test_live_survey_units_match_the_catalogue() -> None:

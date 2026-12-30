@@ -188,6 +188,15 @@ sources:
     refresh_cadence: "quarterly"
     notes: "Police Force Area data tables, Table C4. England and Wales only."
 
+  ons.affordability:
+    label: "ONS house price to earnings ratio"
+    publisher: "Office for National Statistics"
+    publisher_url: "https://www.ons.gov.uk/"
+    dataset_url: "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/ratioofhousepricetoresidencebasedearningslowerquartileandmedian"
+    licence: "OGL-UK-3.0"
+    refresh_cadence: "annual"
+    notes: "Residence-based ratios, tables 1c to 6c. England and Wales only."
+
   sport_england:
     label: "Sport England Active Lives Adult Survey"
     publisher: "Sport England"
@@ -556,6 +565,32 @@ indicators:
   # ---------------------------------------------------------------------------
   # Housing
   # ---------------------------------------------------------------------------
+
+  - key: housing.affordability_ratio
+    label: "House prices compared with earnings"
+    description: "How many years of a typical full-time resident's earnings it takes to match the price of a typical home. Prices are for the year to September; earnings are as at April."
+    unit: "times yearly earnings"
+    higher_is: "worse"
+    source_id: "ons.affordability"
+    available_at: ["ltla24", "utla24", "region", "country"]
+    refresh_cadence: "annual"
+    caveats:
+      - "Compares house prices with what people living in the area earn, not people who work there. Full-time employees only, so it leaves out part-time and self-employed people, and it says nothing about renting."
+      - "England and Wales only. Not available for City of London or Isles of Scilly."
+      - "Earnings for the latest year are provisional, and ONS revises earlier years each March."
+
+  - key: housing.affordability_ratio_lower_quartile
+    label: "Cheaper homes compared with lower earnings"
+    description: "The same comparison for people on lower pay: the price of a home a quarter of the way up the price range, against earnings a quarter of the way up the pay range."
+    unit: "times yearly earnings"
+    higher_is: "worse"
+    source_id: "ons.affordability"
+    available_at: ["ltla24", "utla24", "region", "country"]
+    refresh_cadence: "annual"
+    caveats:
+      - "Compares house prices with what people living in the area earn, not people who work there. Full-time employees only, so it leaves out part-time and self-employed people, and it says nothing about renting."
+      - "England and Wales only. Not available for City of London or Isles of Scilly."
+      - "Earnings for the latest year are provisional, and ONS revises earlier years each March."
 
   - key: housing.statutory_homelessness_rate
     label: "Statutory homelessness — owed a duty"

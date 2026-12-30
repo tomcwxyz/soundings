@@ -142,6 +142,7 @@ _CHOROPLETH_ELIGIBLE_PREFIXES = (
     "economy.new_incorporations_12m",
     "population.",
     "crime.",
+    "housing.affordability_ratio",
 )
 
 TERMINAL_TOOL = "compose_answer"
