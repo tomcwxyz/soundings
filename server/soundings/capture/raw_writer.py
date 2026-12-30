@@ -13,13 +13,14 @@ for why the FK runs in that direction despite the design saying
 If `consent_level == "none"`, this writer is a no-op.
 """
 
+import json
 import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from soundings.capture.context import CaptureContext
+from soundings.capture.context import CaptureContext, ResultStatus
 
 
 class RawRecordWriter:
@@ -75,10 +76,65 @@ class RawRecordWriter:
             )
         return record_id
 
+    async def extend(
+        self,
+        record_id: uuid.UUID,
+        *,
+        result_status: ResultStatus,
+        error_class: str | None,
+        indicators_returned: list[str],
+        sources_used: list[str],
+        geography_referenced: list[dict[str, str]],
+    ) -> bool:
+        """Add another lookup made for the same question. False if it can't be.
+
+        Sanitise the record again afterwards, which publishes the added places.
+        """
+        async with self._engine.begin() as conn:
+            payload = await conn.scalar(
+                text("SELECT raw_payload FROM corpus.raw_record WHERE id = :id FOR UPDATE"),
+                {"id": record_id},
+            )
+            if payload is None:  # Past its retention period.
+                return False
+            places = [*payload["geography_referenced"], *geography_referenced]
+            payload["geography_referenced"] = list({p["id"]: p for p in places}.values())
+            await conn.execute(
+                text(
+                    "UPDATE corpus.raw_record SET raw_payload = CAST(:payload AS JSONB) "
+                    "WHERE id = :id"
+                ),
+                {"id": record_id, "payload": json.dumps(payload)},
+            )
+            record = (
+                await conn.execute(
+                    text(
+                        "SELECT indicators_returned, sources_used, result_status, error_class "
+                        "FROM corpus.question_record WHERE id = :id"
+                    ),
+                    {"id": record_id},
+                )
+            ).one()
+            # One lookup that worked is enough: AI tools often need a second try.
+            failed = result_status == "error"
+            await conn.execute(
+                text(
+                    "UPDATE corpus.question_record SET indicators_returned = :ind, "
+                    "sources_used = :srcs, result_status = :status, error_class = :err "
+                    "WHERE id = :id"
+                ),
+                {
+                    "id": record_id,
+                    "ind": list(dict.fromkeys([*record.indicators_returned, *indicators_returned])),
+                    "srcs": list(dict.fromkeys([*record.sources_used, *sources_used])),
+                    "status": record.result_status if failed else result_status,
+                    "err": record.error_class if failed else error_class,
+                },
+            )
+        return True
+
 
 def _build_raw_payload(ctx: CaptureContext) -> str:
-    import json
-
     return json.dumps(
         {
             "capture_level": ctx.consent_level,

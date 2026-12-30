@@ -84,7 +84,8 @@ Complete. These phases established:
 - loader/passthrough adapter architecture;
 - HTTP + MCP transports;
 - place profiles, comparisons and trends;
-- consent-aware question capture and sanitisation;
+- consent-aware question capture and sanitisation, on the site and from connected
+  AI tools (`/connect`, `server/soundings/mcp/sharing.py`);
 - the public question bank and its monthly releases;
 - civil-society organisation and grant data;
 - the first production UI and charting layer.

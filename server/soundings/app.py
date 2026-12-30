@@ -64,6 +64,7 @@ from soundings.http.session import SessionMiddleware
 from soundings.http.sources import router as sources_router
 from soundings.http.tools import router as tools_router
 from soundings.mcp.server import build_mcp_server
+from soundings.mcp.sharing import SharingFromAddress
 from soundings.orchestration.orchestrator import IndicatorOrchestrator
 from soundings.orchestration.registry import AdapterRegistry
 from soundings.seed.themes import seed_themes
@@ -170,7 +171,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # MCP server uses the same tool handlers + app.state.
     mcp_server = build_mcp_server(state=app.state)
-    app.mount("/mcp", mcp_server.sse_app())
+    app.mount("/mcp", SharingFromAddress(mcp_server.sse_app()))
 
     yield
 

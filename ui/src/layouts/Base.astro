@@ -31,6 +31,8 @@ const descriptionsByPath: Record<string, string> = {
     "Ask Soundings a question about a place and get a coherent answer grounded in named open data sources.",
   "/question-bank":
     "See the most common, important and unanswered questions people are asking about places across the UK.",
+  "/connect":
+    "Use Soundings from your own AI tool, and choose what to share with the public question bank.",
   "/about":
     "Learn how Soundings brings open data, place-based indicators and public questions together as shared insight infrastructure.",
 };
@@ -166,12 +168,13 @@ const structuredData = {
         <p class="tagline">Data for local decision-making</p>
       </div>
     </header>
-    <ConsentBanner />
+    {/* /connect asks a similar question, about something else. */}
+    {pathname !== "/connect" && <ConsentBanner />}
     <main>
       <slot />
     </main>
     <footer>
-      <a href="/explore">Explore map</a> · <a href="/compare">Compare places</a> · <a href="/contribute">Contribute</a> · <a href="/question-bank">Question bank</a> · <a href="/about">About</a>
+      <a href="/explore">Explore map</a> · <a href="/compare">Compare places</a> · <a href="/contribute">Contribute</a> · <a href="/question-bank">Question bank</a> · <a href="/connect">Connect your AI tool</a> · <a href="/about">About</a>
     </footer>
   </body>
 </html>

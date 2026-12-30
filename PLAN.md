@@ -49,6 +49,14 @@ See `docs/reviews/2026-11-09-runtime-review.md` for evidence and sequencing.
 - [x] One period per map; units, period and gaps in the key.
 - [x] Use the open ONS neighbourhood layers (the old ones now need a token).
 
+## Questions from connected AI tools — 30 December 2026
+
+- [x] Record them with consent, which is chosen on `/connect` and carried in the
+      connection address. See ADR-0008.
+- [x] Apply the Ask limits to the MCP `ask` tool, which had none.
+- [ ] Let an AI tool say that the data didn't answer a question. Until then only
+      Ask adds to the "unanswered" view.
+
 ## Tasks
 
 - [x] Phase 0 — Repo scaffolding, schema, geography spine.

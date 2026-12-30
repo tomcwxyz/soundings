@@ -8,6 +8,7 @@ const publicRoutes = [
   "/compare",
   "/ask",
   "/question-bank",
+  "/connect",
   "/about",
 ] as const;
 

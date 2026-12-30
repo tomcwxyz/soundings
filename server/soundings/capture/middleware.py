@@ -97,7 +97,7 @@ def _schedule_sanitiser(app_obj: Any, record_id: UUID) -> None:
     task.add_done_callback(background_tasks.discard)
 
 
-def _extract_capture_fields(
+def extract_capture_fields(
     response_payload: Any,
     *,
     is_sse: bool = False,
@@ -171,13 +171,24 @@ def _block_values(block: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
 
 
 def _extract_sse_capture_fields(response_bytes: bytes) -> dict[str, Any]:
-    """Parse SSE stream bytes and extract capture fields.
+    """Each frame is ``data: {json}\\n\\n``."""
+    events: list[dict[str, Any]] = []
+    for line in response_bytes.decode("utf-8", errors="replace").split("\n"):
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        event = _safe_json_loads(line[5:].strip().encode())
+        if isinstance(event, dict):
+            events.append(event)
+    return extract_event_fields(events)
 
-    Each frame is ``data: {json}\\n\\n``. We look for ``done`` / ``error``
-    events to determine status, and collect indicators / sources / geography
-    from ``block`` events. ``outcome`` says whether the data answered the question.
+
+def extract_event_fields(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Extract capture fields from the events of an Ask answer.
+
+    ``done`` / ``error`` events determine status. Indicators, sources and geography
+    come from ``block`` events. ``outcome`` says whether the data answered the question.
     """
-    text = response_bytes.decode("utf-8", errors="replace")
     indicators: list[str] = []
     sources: list[str] = []
     place_ids: list[str] = []
@@ -185,19 +196,7 @@ def _extract_sse_capture_fields(response_bytes: bytes) -> dict[str, Any]:
     error_class: str | None = None
     answered_status = "ok"
 
-    for line in text.split("\n"):
-        line = line.strip()
-        if not line.startswith("data:"):
-            continue
-        payload = line[5:].strip()
-        if not payload:
-            continue
-        try:
-            evt = json.loads(payload)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(evt, dict):
-            continue
+    for evt in events:
         evt_type = evt.get("type", "")
         if evt_type == "error":
             result_status = "error"
@@ -325,7 +324,7 @@ class CaptureMiddleware:
 
         is_sse = scope["path"] == ASK_PATH
         response_payload = _safe_json_loads(response_bytes)
-        extras = _extract_capture_fields(
+        extras = extract_capture_fields(
             response_payload,
             is_sse=is_sse,
             response_bytes=response_bytes,
