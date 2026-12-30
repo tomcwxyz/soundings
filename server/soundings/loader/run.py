@@ -29,6 +29,7 @@ from soundings.adapters.gov_wales_wimd2025.loader import Wimd2025Loader
 from soundings.adapters.mhclg_homelessness.loader import HomelessnessLoader
 from soundings.adapters.mhclg_imd2025.aggregation import aggregate_imd_to_ltla
 from soundings.adapters.mhclg_imd2025.loader import MhclgImd2019Loader, MhclgImd2025Loader
+from soundings.adapters.ohid_fingertips.loader import FingertipsLoader
 from soundings.adapters.ons_affordability.loader import OnsAffordabilityLoader
 from soundings.adapters.ons_census2021.loader import OnsCensus2021Loader
 from soundings.adapters.ons_crime.loader import OnsCrimeLoader
@@ -109,6 +110,9 @@ def build_source_registry(engine: AsyncEngine) -> dict[str, LoaderCallable]:
     async def _homelessness() -> LoaderResult:
         return await HomelessnessLoader(engine).load()
 
+    async def _fingertips() -> LoaderResult:
+        return await FingertipsLoader(engine).load()
+
     async def _scot_boundaries2022() -> LoaderResult:
         return await ScotDataZoneGeometriesLoader(engine).load()
 
@@ -165,6 +169,7 @@ def build_source_registry(engine: AsyncEngine) -> dict[str, LoaderCallable]:
         "ons.crime": _crime,
         "ons.affordability": _affordability,
         "mhclg.live_tables": _homelessness,
+        "ohid.fingertips": _fingertips,
         "mhclg.imd2025": _imd2025,
         "gov_wales.wimd2025": _wimd2025,
         "gov_scot.geography2022": _scot_geography2022,

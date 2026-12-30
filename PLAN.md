@@ -205,6 +205,8 @@ food hygiene ratings.
 - [x] Nomis codes — all checked against the live API 2026-12-23. Pay now uses
       full-time weekly pay, unemployment is 16+, under 18 sums ages 0-17 and
       density comes from Census 2021 (TS006).
+- [x] Health — smoking and preventable deaths added; life expectancy and healthy life
+      expectancy corrected. All from Fingertips three-year averages, now stored.
 - [x] Homelessness — households owed a duty and in temporary accommodation, from the
       quarterly MHCLG council tables, the last 13 quarters.
 - [x] Housing affordability — ONS house price to residence-based earnings ratios,

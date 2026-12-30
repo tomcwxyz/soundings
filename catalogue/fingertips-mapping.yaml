@@ -1,57 +1,47 @@
-# catalogue/fingertips-mapping.yaml — bind soundings indicator keys to
-# OHID Fingertips (profile, group, indicator, sex, age) tuples.
+# Which Fingertips series each health indicator comes from.
 #
-# The working data endpoint is
-#   /api/latest_data/all_indicators_in_profile_group_for_child_areas
-# which requires `profile_id` + `group_id` + `area_type_id` + a
-# `parent_area_code` (parent universe — England is E92000001). The
-# response is a list of (indicator × sex × age) groupings each with a
-# Data array of (AreaCode → value) records.
-#
-# Sex IDs:  1 = Male, 2 = Female, 4 = Persons
-# Age IDs:  1 = All ages (most common). Indicator-specific.
-# Profile 19 = Public Health Outcomes Framework (PHOF).
-# Group 1000049 = "A. Overarching indicators" (life expectancy lives here).
-# child_area_type_id 501 = Lower tier local authorities (post Apr 2023).
+# `name` must match what Fingertips calls the indicator, so that a wrong or
+# reused ID stops the load instead of showing the wrong figures.
+# `sex` and `age` are as in the downloads. `districts: false` means that nothing
+# is published for districts inside a county.
 
 mappings:
 
   - indicator_key: health.life_expectancy.female
-    profile_id: 19
-    group_id: 1000049
     indicator_id: 90366
-    sex_id: 2
-    age_id: 1
-    child_area_type_id: 501
-    place_type: ltla24
-    unit: years
+    name: Life expectancy at birth
+    sex: Female
+    age: All ages
 
   - indicator_key: health.life_expectancy.male
-    profile_id: 19
-    group_id: 1000049
     indicator_id: 90366
-    sex_id: 1
-    age_id: 1
-    child_area_type_id: 501
-    place_type: ltla24
-    unit: years
+    name: Life expectancy at birth
+    sex: Male
+    age: All ages
 
   - indicator_key: health.healthy_life_expectancy.female
-    profile_id: 19
-    group_id: 1000049
-    indicator_id: 92543
-    sex_id: 2
-    age_id: 1
-    child_area_type_id: 501
-    place_type: ltla24
-    unit: years
+    indicator_id: 90362
+    name: Healthy life expectancy at birth
+    sex: Female
+    age: All ages
+    districts: false
 
   - indicator_key: health.healthy_life_expectancy.male
-    profile_id: 19
-    group_id: 1000049
-    indicator_id: 92543
-    sex_id: 1
-    age_id: 1
-    child_area_type_id: 501
-    place_type: ltla24
-    unit: years
+    indicator_id: 90362
+    name: Healthy life expectancy at birth
+    sex: Male
+    age: All ages
+    districts: false
+
+  - indicator_key: health.under_75_mortality.preventable
+    indicator_id: 93721
+    name: Under 75 mortality rate from causes considered preventable
+    sex: Persons
+    age: <75 yrs
+
+  - indicator_key: health.smoking_prevalence
+    indicator_id: 92443
+    name: Smoking Prevalence in adults (aged 18 and over) - current smokers (APS)
+    sex: Persons
+    age: 18+ yrs
+    divide_by: 100  # published as a percentage

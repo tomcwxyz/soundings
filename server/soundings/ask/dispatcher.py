@@ -145,6 +145,10 @@ _CHOROPLETH_ELIGIBLE_PREFIXES = (
     "housing.affordability_ratio",
     "housing.statutory_homelessness_rate",
     "housing.temporary_accommodation_rate",
+    "health.life_expectancy",
+    "health.healthy_life_expectancy",
+    "health.under_75_mortality",
+    "health.smoking_prevalence",
 )
 
 TERMINAL_TOOL = "compose_answer"

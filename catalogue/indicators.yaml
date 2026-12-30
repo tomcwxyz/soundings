@@ -89,7 +89,7 @@ sources:
     dataset_url: "https://fingertips.phe.org.uk/"
     licence: "OGL-UK-3.0"
     refresh_cadence: "varies by indicator (typically annual)"
-    notes: "Hundreds of indicators. Soundings exposes a curated subset; the full set is reachable via the Fingertips API for advanced consumers."
+    notes: "England only. Hundreds of indicators; Soundings loads a small selection, as three-year averages."
 
   dfe.explore:
     label: "DfE Explore Education Statistics"
@@ -462,39 +462,51 @@ indicators:
 
   - key: health.life_expectancy.female
     label: "Life expectancy at birth, female"
-    description: "Expected years of life at birth for females."
+    description: "How long a girl born today would live on average, if death rates here stayed as they were over these three years."
     unit: "years"
     higher_is: "better"
     source_id: "ohid.fingertips"
     available_at: ["ltla24", "utla24", "region", "country"]
-    refresh_cadence: "annual (rolling 3-year averages)"
+    refresh_cadence: "annual (three-year averages)"
+    caveats:
+      - "England only."
 
   - key: health.life_expectancy.male
     label: "Life expectancy at birth, male"
-    description: "Expected years of life at birth for males."
+    description: "How long a boy born today would live on average, if death rates here stayed as they were over these three years."
     unit: "years"
     higher_is: "better"
     source_id: "ohid.fingertips"
     available_at: ["ltla24", "utla24", "region", "country"]
-    refresh_cadence: "annual (rolling 3-year averages)"
+    refresh_cadence: "annual (three-year averages)"
+    caveats:
+      - "England only."
 
   - key: health.healthy_life_expectancy.female
     label: "Healthy life expectancy at birth, female"
-    description: "Expected years of life in good general health for females."
+    description: "How many years a girl born today would live in good health on average, if health and death rates here stayed as they were over these three years."
     unit: "years"
     higher_is: "better"
     source_id: "ohid.fingertips"
-    available_at: ["utla24", "region", "country"]
-    refresh_cadence: "annual"
+    available_at: ["ltla24", "utla24", "region", "country"]
+    refresh_cadence: "annual (three-year averages)"
+    caveats:
+      - "Published only for councils that run public health, so not for districts inside a county. Those have a figure for the county."
+      - "Relies on how people rate their own health in a survey."
+      - "England only."
 
   - key: health.healthy_life_expectancy.male
     label: "Healthy life expectancy at birth, male"
-    description: "Expected years of life in good general health for males."
+    description: "How many years a boy born today would live in good health on average, if health and death rates here stayed as they were over these three years."
     unit: "years"
     higher_is: "better"
     source_id: "ohid.fingertips"
-    available_at: ["utla24", "region", "country"]
-    refresh_cadence: "annual"
+    available_at: ["ltla24", "utla24", "region", "country"]
+    refresh_cadence: "annual (three-year averages)"
+    caveats:
+      - "Published only for councils that run public health, so not for districts inside a county. Those have a figure for the county."
+      - "Relies on how people rate their own health in a survey."
+      - "England only."
 
   - key: health.long_term_conditions_share
     label: "People with a limiting long-term illness or disability"
@@ -506,22 +518,29 @@ indicators:
     refresh_cadence: "decennial"
 
   - key: health.under_75_mortality.preventable
-    label: "Under-75 mortality from causes considered preventable"
-    description: "Age-standardised rate of under-75 mortality from causes considered preventable, per 100,000."
+    label: "Preventable deaths before age 75"
+    description: "Deaths before age 75 from causes that better public health could mostly prevent, per 100,000 people a year. Averaged over three years and adjusted for age, so that places with older populations can be compared fairly."
     unit: "per 100,000"
     higher_is: "worse"
     source_id: "ohid.fingertips"
     available_at: ["ltla24", "utla24", "region", "country"]
-    refresh_cadence: "annual"
+    refresh_cadence: "annual (three-year averages)"
+    caveats:
+      - "Includes deaths from COVID-19, so figures covering 2020 to 2022 are higher."
+      - "England only."
 
   - key: health.smoking_prevalence
-    label: "Smoking prevalence in adults (18+)"
-    description: "Proportion of adults aged 18+ who report current smoking (APS-derived)."
+    label: "Adults who smoke"
+    description: "Share of people aged 18 and over who say they smoke cigarettes, averaged over three years."
     unit: "proportion"
     higher_is: "worse"
     source_id: "ohid.fingertips"
     available_at: ["ltla24", "utla24", "region", "country"]
-    refresh_cadence: "annual"
+    refresh_cadence: "annual (three-year averages)"
+    caveats:
+      - "From a survey, so it is an estimate. For a typical council, the true figure could be about 3 percentage points higher or lower."
+      - "Not adjusted for age, so places with younger or older populations may differ for that reason."
+      - "England only."
 
   # ---------------------------------------------------------------------------
   # Education
