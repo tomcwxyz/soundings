@@ -32,8 +32,7 @@ from soundings.question_bank.store import (
     remove_support,
     supporter_key,
 )
-from soundings.question_bank.topics import gaps_by_topic
-from soundings.seed.themes import THEMES
+from soundings.question_bank.topics import OTHER, gaps_by_topic
 
 router = APIRouter(prefix="/v1/question-bank", tags=["question bank"])
 # Routes registered on this router are served under the old name as well.
@@ -41,7 +40,6 @@ _published = APIRouter()
 
 # Observations shown with each topic. /observations has the rest.
 _OBSERVATIONS_PER_TOPIC = 3
-_THEME_KEYS = frozenset(key for key, _, _ in THEMES)
 
 SUPPORTER_COOKIE = "soundings_supporter"
 _SUPPORTER_MAX_AGE = 60 * 60 * 24 * 365
@@ -77,8 +75,7 @@ class UnansweredTopic(BaseModel):
     places: int
     total: int
     questions: list[RankedQuestion]
-    # What local organisations have said. They can write about a topic only if it is
-    # one of the observation themes.
+    # What local organisations have said. They can write about any topic but "other".
     accepts_observations: bool
     observations: list[ObservationRecord]
     observations_total: int
@@ -152,7 +149,7 @@ async def unanswered_by_topic(
                 places=len(gap.places),
                 total=len(gap.groups),
                 questions=[_ranked(g, you) for g in gap.groups[:per_topic]],
-                accepts_observations=gap.key in _THEME_KEYS,
+                accepts_observations=gap.key != OTHER,
                 observations=local.get(gap.key, nothing).observations,
                 observations_total=local.get(gap.key, nothing).total,
             )

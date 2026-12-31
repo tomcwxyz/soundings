@@ -3,25 +3,8 @@
 // organisations working in UK places. Phase 7 / observations MVP (Task 13).
 import Base from "../layouts/Base.astro";
 import { getObservations } from "../lib/api";
+import { THEMES, themeLabel } from "../lib/themes";
 import type { ObservationRecord } from "../lib/types";
-
-// 12 initial themes (key → label). Mirrors server/soundings/seed/themes.py.
-// Kept inline rather than fetched so the dropdown renders even when the API
-// has no observations yet.
-const THEMES: Record<string, string> = {
-  housing: "Housing",
-  health: "Health",
-  mental_health: "Mental Health",
-  employment: "Employment",
-  education: "Education",
-  crime: "Crime & Safety",
-  food_insecurity: "Food Insecurity",
-  debt: "Debt & Financial Exclusion",
-  immigration_asylum: "Immigration & Asylum",
-  digital_exclusion: "Digital Exclusion",
-  social_isolation: "Social Isolation",
-  climate_environment: "Climate & Environment",
-};
 
 // Query-string filters let the page be linked to / bookmarked. The server
 // applies `theme` server-side; `place` is a client-side text filter over the
@@ -81,10 +64,6 @@ function confidenceLabel(c: string): string {
 
 function evidenceLabel(e: string): string {
   return e === "quantitative" ? "Quantitative" : "Qualitative";
-}
-
-function themeLabel(key: string): string {
-  return THEMES[key] ?? key;
 }
 
 // Apply the client-side place text filter here too, so the SSR HTML matches

@@ -9,6 +9,8 @@
 //   initialPlaceId — optional pre-selected place (from ?place_id= query)
 //   initialTheme — optional pre-selected theme (from ?theme= query)
 
+import { THEMES } from "../lib/themes";
+
 interface Props {
   organisationId: string;
   organisationName: string;
@@ -17,22 +19,6 @@ interface Props {
 }
 
 const { organisationId, organisationName, initialPlaceId, initialTheme } = Astro.props;
-
-// The 12 initial themes from the observations MVP plan (D6).
-const THEMES = [
-  { key: "housing", label: "Housing" },
-  { key: "health", label: "Health" },
-  { key: "mental_health", label: "Mental Health" },
-  { key: "employment", label: "Employment" },
-  { key: "education", label: "Education" },
-  { key: "crime", label: "Crime & Safety" },
-  { key: "food_insecurity", label: "Food Insecurity" },
-  { key: "debt", label: "Debt & Financial Exclusion" },
-  { key: "immigration_asylum", label: "Immigration & Asylum" },
-  { key: "digital_exclusion", label: "Digital Exclusion" },
-  { key: "social_isolation", label: "Social Isolation" },
-  { key: "climate_environment", label: "Climate & Environment" },
-];
 ---
 
 <form id="observation-form" class="observation-form">
@@ -58,8 +44,8 @@ const THEMES = [
     <label for="theme">Theme</label>
     <select id="theme" name="theme" required>
       <option value="" disabled selected>— Select a theme —</option>
-      {THEMES.map((t) => (
-        <option value={t.key} selected={t.key === initialTheme}>{t.label}</option>
+      {Object.entries(THEMES).map(([key, label]) => (
+        <option value={key} selected={key === initialTheme}>{label}</option>
       ))}
     </select>
   </div>

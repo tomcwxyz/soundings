@@ -62,9 +62,8 @@ def test_a_place_name_is_not_a_topic() -> None:
     assert topic_of("What is it like in Forest Park?", ["Forest Park"]) == OTHER
 
 
-def test_every_topic_has_words_and_every_theme_is_a_topic() -> None:
-    assert WORDS.keys() == LABELS.keys() - {OTHER}
-    assert {key for key, _, _ in THEMES} <= WORDS.keys()
+def test_topics_are_the_observation_themes_and_each_has_words() -> None:
+    assert WORDS.keys() == {key for key, _, _ in THEMES} == LABELS.keys() - {OTHER}
 
 
 def test_topics_count_each_person_and_place_left_without_an_answer() -> None:

@@ -232,12 +232,13 @@ async def test_local_knowledge_sits_beside_the_gap(
 ) -> None:
     await _seed("How damp are homes?", result="no_data")
     await _seed("How often do buses run?", result="no_data")
+    await _seed("What is it like?", result="no_data")
     await _seed("Is there an NHS dentist?", result="ok")
 
     body = (await client.get("/v1/question-bank/unanswered")).json()
 
     topics = {t["key"]: t for t in body["topics"]}
-    assert topics.keys() == {"housing", "transport"}  # Health was answered.
+    assert topics.keys() == {"housing", "transport", "other"}  # Health was answered.
     housing = topics["housing"]
     assert housing["accepts_observations"] is True
     assert housing["observations_total"] == 4
@@ -249,5 +250,6 @@ async def test_local_knowledge_sits_beside_the_gap(
     ]
     assert housing["observations"][0]["organisation_name"] == "Testham Tenants"
     assert housing["observations"][0]["place_name"] == "Testham"
-    assert topics["transport"]["accepts_observations"] is False
+    assert topics["transport"]["accepts_observations"] is True
+    assert topics["other"]["accepts_observations"] is False
     assert topics["transport"]["observations"] == []

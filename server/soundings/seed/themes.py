@@ -1,4 +1,4 @@
-"""Seed the initial observation themes into ``catalogue.theme``.
+"""Seed the observation themes into ``catalogue.theme``.
 
 Run via ``soundings.seed.run`` (called early, before any observation-
 dependent seeds).  Idempotent: uses ``INSERT ... ON CONFLICT (key) DO
@@ -8,7 +8,9 @@ NOTHING`` so re-running is safe.
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-# (key, label, description) for the 12 initial observation themes.
+# (key, label, description). Unanswered questions are sorted into the same topics
+# (question_bank/topics.py), so a new theme needs words there. The website has its
+# own copy of the labels in ui/src/lib/themes.ts.
 THEMES: tuple[tuple[str, str, str], ...] = (
     ("housing", "Housing", "Housing affordability homelessness tenancy issues housing conditions."),
     ("health", "Health", "Physical health access to healthcare health outcomes."),
@@ -34,6 +36,24 @@ THEMES: tuple[tuple[str, str, str], ...] = (
         "Climate & Environment",
         "Environmental quality climate impacts green space.",
     ),
+    ("money", "Income & Poverty", "Low income poverty benefits cost of living."),
+    ("population", "Population", "Who lives in a place and how that is changing."),
+    ("transport", "Transport", "Public transport roads walking cycling getting around."),
+    (
+        "disability_care",
+        "Disability & Care",
+        "Disabled people unpaid carers social care special educational needs.",
+    ),
+    (
+        "children_families",
+        "Children & Families",
+        "Childcare early years youth services family support.",
+    ),
+    (
+        "local_support",
+        "Local Organisations & Funding",
+        "Local organisations volunteering grants community facilities.",
+    ),
 )
 
 _INSERT_SQL = text(
@@ -44,7 +64,7 @@ _INSERT_SQL = text(
 
 
 async def seed_themes(engine: AsyncEngine) -> None:
-    """Insert the initial 12 themes (idempotent via ON CONFLICT DO NOTHING)."""
+    """Insert any missing themes. Runs each time the app starts."""
     async with engine.begin() as conn:
         for key, label, description in THEMES:
             await conn.execute(

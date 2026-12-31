@@ -1,8 +1,7 @@
 """Sort questions into topics, to show which kinds of data are missing.
 
-Topics share their keys and names with the themes organisations use when they
-share an observation (soundings/seed/themes.py), plus a few that questions need
-and observations don't.
+Topics are the themes organisations choose from when they share an observation
+(soundings/seed/themes.py), so what they say can sit beside the gaps in the data.
 
 As with grouping, no model is involved. A question goes to the topic with most
 matching words below, so anyone can check why it's there. Add a word here if
@@ -21,12 +20,6 @@ OTHER = "other"
 
 LABELS: dict[str, str] = {
     **{key: label for key, label, _ in THEMES},
-    "money": "Income & Poverty",
-    "population": "Population",
-    "transport": "Transport",
-    "disability_care": "Disability & Care",
-    "children_families": "Children & Families",
-    "local_support": "Local Organisations & Funding",
     OTHER: "Other Topics",
 }
 
