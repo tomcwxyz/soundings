@@ -1,0 +1,155 @@
+---
+import QuestionList from "./QuestionList.astro";
+import { excerpt, topicSummary, type UnansweredTopic } from "../lib/question_bank";
+import type { ObservationRecord } from "../lib/types";
+
+interface Props {
+  topics: UnansweredTopic[];
+}
+const { topics } = Astro.props;
+
+function year(o: ObservationRecord): string {
+  const start = o.period_start.slice(0, 4);
+  const end = o.period_end?.slice(0, 4) ?? start;
+  return start === end ? start : `${start} to ${end}`;
+}
+---
+
+{topics.length > 1 && (
+  <table class="topic-table">
+    <caption>Where data is missing</caption>
+    <thead>
+      <tr>
+        <th scope="col">Topic</th>
+        <th scope="col" class="number">People</th>
+        <th scope="col" class="number">Places</th>
+        <th scope="col" class="number">Questions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {topics.map((t) => (
+        <tr>
+          <th scope="row"><a href={`#topic-${t.key}`}>{t.label}</a></th>
+          <td class="number">{t.people.toLocaleString("en-GB")}</td>
+          <td class="number">{t.places > 0 ? t.places.toLocaleString("en-GB") : "–"}</td>
+          <td class="number">{t.total.toLocaleString("en-GB")}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+)}
+
+{topics.map((t) => (
+  <section id={`topic-${t.key}`} class="topic">
+    <h2>{t.label}</h2>
+    <p class="text-muted text-small">{topicSummary(t)}</p>
+    <QuestionList questions={t.questions} />
+    {t.total > t.questions.length && (
+      <p>
+        {topics.length > 1 ? (
+          <a href={`/question-bank?view=unanswered&topic=${t.key}`}>
+            See all {t.total.toLocaleString("en-GB")} questions on this topic
+          </a>
+        ) : (
+          `Showing the first ${t.questions.length} of ${t.total.toLocaleString("en-GB")} questions.`
+        )}
+      </p>
+    )}
+    {t.accepts_observations && (
+      <div class="local">
+        <h3>What local organisations say</h3>
+        {t.observations.length > 0 ? (
+          <>
+            <p class="text-muted text-small">
+              First-hand accounts, not official statistics. They may not answer
+              the questions above.
+            </p>
+            <ul>
+              {t.observations.map((o) => (
+                <li>
+                  <blockquote>{excerpt(o.statement)}</blockquote>
+                  <p class="source">
+                    {o.organisation_name}, about {o.place_name}, {year(o)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <p>
+              <a href={`/observations?theme=${t.key}`}>
+                {t.observations_total === 1
+                  ? "See this observation in full"
+                  : `See all ${t.observations_total.toLocaleString("en-GB")} observations on this topic`}
+              </a>
+            </p>
+          </>
+        ) : (
+          <p>Nobody has shared anything on this topic yet.</p>
+        )}
+        <p>
+          <a href={`/contribute?theme=${t.key}`}>Share what your organisation sees</a>
+        </p>
+      </div>
+    )}
+  </section>
+))}
+
+<style>
+  .topic-table {
+    margin: var(--space-md) 0 var(--space-xl);
+  }
+  caption {
+    text-align: left;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+    padding-bottom: var(--space-sm);
+  }
+  tbody th {
+    font-size: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 480px) {
+    th,
+    td {
+      padding: var(--space-sm) var(--space-xs);
+    }
+  }
+  .topic {
+    margin-bottom: var(--space-xl);
+  }
+  .local {
+    padding: var(--space-md) 0 0 var(--space-lg);
+    border-left: 3px solid var(--color-accent);
+  }
+  .local h3 {
+    font-size: var(--font-size-lg);
+    margin-bottom: var(--space-xs);
+  }
+  .local ul {
+    list-style: none;
+    padding: 0;
+  }
+  .local li {
+    margin-bottom: var(--space-md);
+    overflow-wrap: anywhere;
+  }
+  .local blockquote {
+    margin: 0;
+  }
+  .local .source {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-light);
+  }
+  .local > p:last-child {
+    margin-bottom: 0;
+  }
+  .topic h2 {
+    margin-bottom: var(--space-xs);
+  }
+</style>

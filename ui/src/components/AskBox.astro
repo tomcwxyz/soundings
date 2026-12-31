@@ -35,6 +35,7 @@ const examples = hasPlace ? examplesWithPlace : examplesNoPlace;
         ? `Ask about ${placeName}…`
         : "Ask a question about a place…"}
       autocomplete="off"
+      maxlength="1000"
       required
     />
     {hasPlace && <input type="hidden" name="place_id" value={placeId} />}

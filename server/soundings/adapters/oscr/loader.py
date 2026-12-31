@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from soundings.adapters.base import LoaderAdapter, LoaderResult
 from soundings.adapters.oscr.parser import OscrRecord, parse_register_zip
+from soundings.contribute.contact import website_domain
 from soundings.db.models.data import Organisation
 
 SOURCE_ID = "oscr"
@@ -72,6 +73,7 @@ def build_organisation_rows(
             "main_operating_place_id": council_names.get(normalise_area(record.main_location)),
             "geographical_spread": record.geographical_spread,
             "website": record.website,
+            "website_domain": website_domain(record.website),
             "regulatory_type": record.regulatory_type,
             "in_current_extract": True,
             "address_place_basis": "postcode" if postcode_place else "unresolved",

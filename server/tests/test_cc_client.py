@@ -21,6 +21,7 @@ from soundings.adapters.charity_commission.client import (
     CC_CHARITY_BULK_URL,
     CharityCommissionBulkClient,
 )
+from soundings.contribute.contact import email_hash
 
 # The full column list lifted from the live charity.txt — keeping it
 # accurate ensures the DictReader merges cleanly when the real bulk
@@ -195,3 +196,21 @@ async def test_client_raises_on_http_error() -> None:
         with pytest.raises(httpx.HTTPStatusError):
             async for _ in client.iter_active_charities():
                 pass
+
+
+async def test_client_keeps_only_what_contributor_sign_in_needs() -> None:
+    row = {
+        "registered_charity_number": "202918",
+        "linked_charity_number": "0",
+        "charity_registration_status": "Registered",
+        "charity_contact_email": "Info@Example.org",
+        "charity_contact_web": "https://www.example.org/home",
+    }
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, content=_build_zip([row])))
+    async with httpx.AsyncClient(transport=transport) as http:
+        [charity] = [
+            c async for c in CharityCommissionBulkClient(http_client=http).iter_active_charities()
+        ]
+    assert charity["website_domain"] == "example.org"
+    assert charity["contact_email_sha256"] == email_hash("info@example.org")
+    assert "info@example.org" not in str(charity).lower()

@@ -1,0 +1,29 @@
+---
+import IndicatorCard from "./IndicatorCard.astro";
+import type { ProfileIndicator, Trend } from "../lib/types";
+
+interface Props {
+  indicators: ProfileIndicator[];
+  placeType: string;
+  trends: Map<string, Trend>;
+}
+
+const { indicators, placeType, trends } = Astro.props;
+---
+
+{indicators.length > 0 && (
+  <div class="indicator-grid">
+    {indicators.map((row) => (
+      <IndicatorCard indicator={row} placeType={placeType} trend={trends.get(row.indicator)} />
+    ))}
+  </div>
+)}
+
+<style>
+  .indicator-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+    gap: var(--space-md);
+    margin-bottom: var(--space-md);
+  }
+</style>

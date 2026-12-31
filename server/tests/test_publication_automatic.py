@@ -107,3 +107,54 @@ async def test_newer_manual_publication_is_not_replaced(
     )
 
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_snapshot_is_replaced_when_the_sanitisation_rules_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A privacy fix must reach the published files, not wait for next month."""
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"period": "2026-07", "sanitisation_rules_version": "v1"})
+    )
+    periods: list[str] = []
+
+    async def fake_publish(**kwargs: Any) -> str:
+        periods.append(kwargs["period"])
+        return "published"
+
+    monkeypatch.setattr(automatic, "publish", fake_publish)
+
+    result = await publish_previous_month_if_due(
+        output_dir=tmp_path,
+        now=datetime(2026, 8, 29, tzinfo=UTC),
+    )
+
+    assert result == "published"
+    assert periods == ["2026-07"]
+
+
+@pytest.mark.asyncio
+async def test_snapshot_with_current_rules_is_left_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    version = automatic.load_sanitisation_config().version
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"period": "2026-07", "sanitisation_rules_version": version})
+    )
+
+    async def fail_publish(**kwargs: Any) -> Any:
+        del kwargs
+        raise AssertionError("publish should not be called")
+
+    monkeypatch.setattr(automatic, "publish", fail_publish)
+
+    assert (
+        await publish_previous_month_if_due(
+            output_dir=tmp_path,
+            now=datetime(2026, 8, 29, tzinfo=UTC),
+        )
+        is None
+    )

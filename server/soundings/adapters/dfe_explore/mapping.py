@@ -27,6 +27,8 @@ class DfeMapping(BaseModel):
     time_period_code: str = "AY"  # academic year by default
     place_type: str  # the soundings place type, e.g. "ltla24"
     unit: str = "value"
+    # DfE publishes percentages (0-100); 0.01 turns them into proportions.
+    value_scale: float | None = None
     caveats: list[str] = Field(default_factory=list)
 
 

@@ -33,6 +33,7 @@ from uuid import UUID
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from soundings.capture.context import CaptureContext
+from soundings.capture.tool_inputs import structured_tool_inputs
 from soundings.http.session import (
     cookies_from_asgi_scope,
     session_state_from_cookies,
@@ -96,7 +97,7 @@ def _schedule_sanitiser(app_obj: Any, record_id: UUID) -> None:
     task.add_done_callback(background_tasks.discard)
 
 
-def _extract_capture_fields(
+def extract_capture_fields(
     response_payload: Any,
     *,
     is_sse: bool = False,
@@ -154,39 +155,58 @@ def _extract_capture_fields(
     }
 
 
+# Where answer blocks (soundings.ask.blocks) name the indicators and places they show.
+_BLOCK_INDICATOR_KEYS = ("indicator_key", "x_indicator_key", "y_indicator_key")
+_BLOCK_PLACE_KEYS = ("place_id", "place_ids", "parent_place_id")
+
+
+def _block_values(block: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
+    """Non-empty strings under any of `keys`, whether held singly or in a list."""
+    found: list[str] = []
+    for key in keys:
+        value = block.get(key)
+        candidates = value if isinstance(value, list) else [value]
+        found += [item for item in candidates if isinstance(item, str) and item]
+    return found
+
+
 def _extract_sse_capture_fields(response_bytes: bytes) -> dict[str, Any]:
-    """Parse SSE stream bytes and extract capture fields.
-
-    Each frame is ``data: {json}\\n\\n``. We look for ``done`` / ``error``
-    events to determine status, and collect indicators / sources / geography
-    from ``block`` events that carry tool results.
-    """
-    text = response_bytes.decode("utf-8", errors="replace")
-    indicators: list[str] = []
-    sources: list[str] = []
-    geography: list[dict[str, str]] = []
-    result_status = "ok"
-    error_class: str | None = None
-
-    for line in text.split("\n"):
+    """Each frame is ``data: {json}\\n\\n``."""
+    events: list[dict[str, Any]] = []
+    for line in response_bytes.decode("utf-8", errors="replace").split("\n"):
         line = line.strip()
         if not line.startswith("data:"):
             continue
-        payload = line[5:].strip()
-        if not payload:
-            continue
-        try:
-            evt = json.loads(payload)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(evt, dict):
-            continue
+        event = _safe_json_loads(line[5:].strip().encode())
+        if isinstance(event, dict):
+            events.append(event)
+    return extract_event_fields(events)
+
+
+def extract_event_fields(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Extract capture fields from the events of an Ask answer.
+
+    ``done`` / ``error`` events determine status. Indicators, sources and geography
+    come from ``block`` events. ``outcome`` says whether the data answered the question.
+    """
+    indicators: list[str] = []
+    sources: list[str] = []
+    place_ids: list[str] = []
+    result_status = "ok"
+    error_class: str | None = None
+    answered_status = "ok"
+
+    for evt in events:
         evt_type = evt.get("type", "")
         if evt_type == "error":
             result_status = "error"
             error_class = "ask_error"
         elif evt_type == "done":
-            result_status = "ok"
+            result_status = answered_status
+        elif evt_type == "outcome":
+            answered_status = {"partly": "partial", "no": "no_data"}.get(
+                str(evt.get("answered")), "ok"
+            )
         elif evt_type == "sources":
             for src in evt.get("sources", []) or []:
                 if isinstance(src, dict) and src.get("source_id"):
@@ -194,21 +214,15 @@ def _extract_sse_capture_fields(response_bytes: bytes) -> dict[str, Any]:
         elif evt_type == "block":
             block = evt.get("block", {})
             if isinstance(block, dict):
-                for row in block.get("results", []) or []:
-                    if isinstance(row, dict):
-                        if (key := row.get("indicator")) is not None:
-                            indicators.append(str(key))
-                        src = row.get("source")
-                        if isinstance(src, dict) and (sid := src.get("source_id")) is not None:
-                            sources.append(str(sid))
-                place = block.get("place")
-                if isinstance(place, dict) and place.get("id") and place.get("type"):
-                    geography.append({"id": str(place["id"]), "type": str(place["type"])})
+                indicators += _block_values(block, _BLOCK_INDICATOR_KEYS)
+                place_ids += _block_values(block, _BLOCK_PLACE_KEYS)
 
     return {
-        "indicators_returned": indicators,
+        "indicators_returned": list(dict.fromkeys(indicators)),
         "sources_used": list(dict.fromkeys(sources)),
-        "geography_referenced": geography,
+        "geography_referenced": [
+            {"id": pid, "type": pid.split(":", 1)[0]} for pid in dict.fromkeys(place_ids)
+        ],
         "result_status": result_status,
         "error_class": error_class,
     }
@@ -310,7 +324,7 @@ class CaptureMiddleware:
 
         is_sse = scope["path"] == ASK_PATH
         response_payload = _safe_json_loads(response_bytes)
-        extras = _extract_capture_fields(
+        extras = extract_capture_fields(
             response_payload,
             is_sse=is_sse,
             response_bytes=response_bytes,
@@ -320,7 +334,8 @@ class CaptureMiddleware:
             consent_level=effective_consent,
             consent_version=session.consent_version,
             tool_called=_extract_tool_name(scope["path"]),
-            tool_inputs=tool_inputs,
+            # The question itself is only ever kept in natural_language_question.
+            tool_inputs=structured_tool_inputs(tool_inputs),
             natural_language_question=nl_question,
             asker_sector=session.asker_sector,
             asker_purpose=None,

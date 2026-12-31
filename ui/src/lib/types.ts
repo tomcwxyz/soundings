@@ -72,6 +72,10 @@ export interface PlaceMatch {
   type: string;
   parent_ids: string[];
   confidence: number;
+  /** The council, region or country it is in. */
+  within?: string | null;
+  /** Set when this isn't exactly what was typed, e.g. the council a town is in. */
+  note?: string | null;
 }
 
 export interface FindPlaceResponse {
@@ -95,13 +99,41 @@ export interface ObservationSummary {
   themes: ObservationSummaryItem[];
 }
 
+/** Where a value sits among other places of the same type, in the same period. */
+export interface PeerComparison {
+  peers: number;
+  below: number;
+  above: number;
+  median: number;
+}
+
+export interface ProfileIndicator extends IndicatorValue {
+  label: string;
+  description: string | null;
+  notes: string[];
+  peer_comparison: PeerComparison | null;
+}
+
+export interface IndicatorName {
+  indicator: string;
+  label: string;
+}
+
 export interface PlaceProfile {
   place: {
     id: string;
     name: string;
     type: string;
+    /** The council, region or country it is in. */
+    within: { id: string; name: string } | null;
   };
-  indicators: IndicatorValue[];
+  indicators: ProfileIndicator[];
+  /** Published for this type of place, but not for this one. */
+  missing: IndicatorName[];
+  /** Not fetched this time: the source gave an error or took too long. */
+  failed: IndicatorName[];
+  /** Left out because of the source_mode asked for. */
+  not_requested: IndicatorName[];
   observations_summary: ObservationSummary | null;
 }
 

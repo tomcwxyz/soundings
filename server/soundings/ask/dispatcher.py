@@ -17,6 +17,8 @@ from sqlalchemy import text
 
 from soundings.ask.blocks import AnswerBlock, ComposeAnswerArgs
 from soundings.contracts.observation import GetObservationsInput
+from soundings.contracts.source_ref import SourceRef
+from soundings.core.mappable import is_mappable
 from soundings.tools.compare_places import (
     ComparePlacesInput,
     compare_places,
@@ -126,22 +128,6 @@ logger = logging.getLogger(__name__)
 # without failing the whole answer (see _parse_compose_answer).
 _ANSWER_BLOCK_ADAPTER: TypeAdapter[Any] = TypeAdapter(AnswerBlock)
 
-# Indicator prefixes with per-area choropleth data (see the "Do NOT
-# choropleth infrastructure.* ..." guidance in prompts.py). Keep this in sync
-# with that prompt text — it's the code-level backstop for when the model
-# ignores the instruction. Everything else (notably infrastructure.* OSM
-# counts, which are fetched live per place rather than bulk-backfilled across
-# peers, and environment.air_quality.*/crime.*, which have no stored per-area
-# series) renders as a mostly-null, visually broken map.
-_CHOROPLETH_ELIGIBLE_PREFIXES = (
-    "deprivation.",
-    "environment.greenspace.",
-    "food.ppfi.",
-    "economy.active_companies_",
-    "economy.new_incorporations_12m",
-    "population.",
-)
-
 TERMINAL_TOOL = "compose_answer"
 
 COMPOSE_ANSWER_DESCRIPTION = (
@@ -157,7 +143,7 @@ class ToolDispatcher:
         self._state = state
         self._fetch_cache: dict[tuple[str, str], Any] = {}
         self._compare_cache: dict[tuple[str, frozenset[str]], Any] = {}
-        self._sources: list[Any] = []
+        self._sources: dict[str, SourceRef] = {}
         self._known_indicator_keys: set[str] | None = None
 
     def tool_specs(self) -> list[dict[str, object]]:
@@ -221,7 +207,11 @@ class ToolDispatcher:
                 logger.warning("Dropping invalid compose_answer block (type=%s)", block_type)
         if not valid:
             raise ValueError("compose_answer produced no valid blocks")
-        return ComposeAnswerArgs(blocks=valid)
+        answered = args.get("answered")
+        return ComposeAnswerArgs(
+            blocks=valid,
+            answered=answered if answered in ("yes", "partly", "no") else None,
+        )
 
     async def _known_keys(self) -> set[str]:
         """Valid indicator keys from the catalogue (fetched once, then cached)."""
@@ -246,6 +236,8 @@ class ToolDispatcher:
         plain boundary map rather than being dropped, since the boundary is
         still useful; other block types with a bad key are dropped.
         """
+        if not any(getattr(block, "indicator_key", None) for block in parsed.blocks):
+            return
         known = await self._known_keys()
         kept: list[Any] = []
         for block in parsed.blocks:
@@ -253,9 +245,7 @@ class ToolDispatcher:
             if key is None:
                 kept.append(block)
                 continue
-            choropleth_ineligible = block.type == "map" and not key.startswith(
-                _CHOROPLETH_ELIGIBLE_PREFIXES
-            )
+            choropleth_ineligible = block.type == "map" and not is_mappable(key)
             if key not in known or choropleth_ineligible:
                 if block.type == "map":
                     block.indicator_key = None  # fall back to a boundary map
@@ -274,7 +264,24 @@ class ToolDispatcher:
         if handler is None:
             raise ValueError(f"Unknown tool: {tool_name}")
         result: dict[str, Any] = await handler(tool_input)
+        self._collect_sources(result)
         return result
+
+    def _collect_sources(self, value: Any) -> None:
+        """Remember every source cited anywhere in a tool result."""
+        if isinstance(value, dict):
+            if "source_id" in value and "source_label" in value:
+                try:
+                    source = SourceRef.model_validate(value)
+                except ValidationError:
+                    return
+                self._sources.setdefault(source.source_id, source)
+                return
+            for item in value.values():
+                self._collect_sources(item)
+        elif isinstance(value, list):
+            for item in value:
+                self._collect_sources(item)
 
     @property
     def _handlers(self) -> dict[str, Any]:
@@ -374,6 +381,6 @@ class ToolDispatcher:
         return result.model_dump(mode="json")
 
     @property
-    def sources(self) -> list[Any]:
-        """Accumulated SourceRefs from tool calls. Read-only view."""
-        return list(self._sources)
+    def sources(self) -> list[SourceRef]:
+        """Sources cited by the tool calls so far, one entry per source."""
+        return list(self._sources.values())

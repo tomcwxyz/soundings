@@ -283,9 +283,9 @@ async def test_unknown_indicator_returns_none() -> None:
     assert iv is None
 
 
-async def test_place_with_no_charities_returns_zero() -> None:
-    """An LTLA with no CC charities registered there → 0 total, 0 count.
-    Caveat surfaces the cause."""
+async def test_place_with_no_known_recipients_has_no_figure_rather_than_zero() -> None:
+    """Without the grant index, grants are found through their recipients. Knowing
+    of none (the register isn't loaded, or doesn't cover this nation) isn't £0."""
     # Seed an LTLA but no charities for it.
     engine = get_engine()
     from pathlib import Path
@@ -320,9 +320,7 @@ async def test_place_with_no_charities_returns_zero() -> None:
             "ltla24:E99999999",
             period=None,
         )
-    assert iv is not None
-    assert iv.value == 0.0
-    assert any("no charities" in c.lower() for c in iv.caveats)
+    assert iv is None
 
 
 async def test_recent_grants_returns_top_n_sorted_by_date() -> None:

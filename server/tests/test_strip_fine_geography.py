@@ -59,3 +59,14 @@ def test_empty_name_list_still_matches_lsoa_codes() -> None:
     out = _rule().apply({"natural_language_question": "E01000001 deprivation"}, CONFIG)
     assert "[redacted area]" in out.payload["natural_language_question"]
     assert out.fires == 1
+
+
+def test_scottish_and_northern_irish_zone_codes_are_redacted() -> None:
+    rule = StripFineGeographyInFreeText(fine_place_names=[])
+    out = rule.apply(
+        {"natural_language_question": "S01006506, N20000001 but not S12000033"},
+        CONFIG,
+    )
+    assert out.payload["natural_language_question"] == (
+        "[redacted area], [redacted area] but not S12000033"
+    )

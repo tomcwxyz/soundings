@@ -115,7 +115,10 @@ class DfeExploreAdapter(PassthroughAdapter):
 
     async def _fetch_points(self, mapping: DfeMapping, place_id: str) -> list[dict[str, Any]]:
         place_code = _strip_type_prefix(place_id)
-        cache_key = f"dfe:{mapping.data_set_id}:{mapping.indicator_id}:{place_code}"
+        cache_key = (
+            f"dfe:{mapping.data_set_id}:{mapping.indicator_id}"
+            f":{mapping.value_scale or 1}:{place_code}"
+        )
         cached = await self._cache.get(self.source_id, cache_key)
         if cached is not None and isinstance(cached, list):
             return cached
@@ -183,6 +186,8 @@ def _materialise_points(payload: dict[str, Any], mapping: DfeMapping) -> list[di
             value = float(raw)
         except (TypeError, ValueError):
             continue
+        if mapping.value_scale is not None:
+            value *= mapping.value_scale
         out.append({"period": str(period), "value": value})
     return out
 

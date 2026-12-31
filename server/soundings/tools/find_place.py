@@ -2,8 +2,8 @@
 geography IDs.
 
 Per spec §4.1. Postcode inputs route through GeographyService and return all
-containing levels with confidence 1.0. Name inputs go through pg_trgm fuzzy
-search with similarity score as confidence, ranked by hierarchy depth on ties.
+containing levels with confidence 1.0. Name inputs go through
+`geography.search`, which ranks them.
 """
 
 import re
@@ -15,8 +15,7 @@ from soundings.geography.service import GeographyService
 
 UK_POSTCODE_RE = re.compile(r"^\s*[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\s*$", re.IGNORECASE)
 
-# Used to break similarity-score ties: deepest level wins so a name match for
-# "Newcastle" prefers the LTLA over the region.
+# Orders the places containing a postcode, smallest first.
 DEPTH_BY_TYPE = {
     "country": 0,
     "region": 1,
@@ -31,7 +30,13 @@ DEPTH_BY_TYPE = {
 
 class FindPlaceInput(BaseModel):
     query: str
-    geography_types: list[str] | None = None
+    geography_types: list[str] | None = Field(
+        default=None,
+        description=(
+            "Only return these types. Small neighbourhoods (lsoa21, msoa21) are left out of name "
+            "searches unless listed here."
+        ),
+    )
     limit: int = 10
     as_of: date | None = Field(
         default=None,
@@ -48,6 +53,16 @@ class PlaceMatch(BaseModel):
     type: str
     parent_ids: list[str] = Field(default_factory=list)
     confidence: float
+    within: str | None = Field(
+        default=None, description="The council, region or country it is in, if known."
+    )
+    note: str | None = Field(
+        default=None,
+        description=(
+            "Set when this is not exactly the place asked for, e.g. the council a town is in. "
+            "Tell the user."
+        ),
+    )
 
 
 class FindPlaceOutput(BaseModel):
@@ -57,8 +72,10 @@ class FindPlaceOutput(BaseModel):
 TOOL_NAME = "find_place"
 TOOL_DESCRIPTION = (
     "Resolve a place reference (UK postcode or natural-language name) to one or more canonical "
-    "Soundings geography IDs with confidence scores. Name queries can optionally resolve places "
-    "valid on a historical as_of date; postcode resolution is current-vintage only."
+    "Soundings geography IDs, best match first. Confidence of 0.9 or more means the name matched; "
+    "under 0.7 is only a similar spelling, so check with the user. Name queries can "
+    "optionally resolve places valid on a historical as_of date; "
+    "postcode resolution is current-vintage only."
 )
 
 
@@ -111,10 +128,6 @@ async def _find_by_name(input: FindPlaceInput, service: GeographyService) -> Fin
             limit=input.limit,
             as_of=input.as_of,
         )
-    enriched = sorted(
-        raw,
-        key=lambda m: (-m.confidence, -DEPTH_BY_TYPE.get(m.place.type, 99)),
-    )
     return FindPlaceOutput(
         matches=[
             PlaceMatch(
@@ -123,7 +136,9 @@ async def _find_by_name(input: FindPlaceInput, service: GeographyService) -> Fin
                 type=m.place.type,
                 parent_ids=[],
                 confidence=m.confidence,
+                within=m.within,
+                note=m.note,
             )
-            for m in enriched
+            for m in raw
         ]
     )

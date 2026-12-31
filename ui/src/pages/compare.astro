@@ -1,191 +1,374 @@
 ---
 import Base from "../layouts/Base.astro";
-import CompareChart from "../components/CompareChart.astro";
-import SourceCitations from "../components/SourceCitations.astro";
-import DataPanel from "../components/DataPanel.astro";
-import { comparePlaces } from "../lib/api";
-import type { ComparePlacesResponse, ComparisonBasis, SourceRef } from "../lib/types";
+import ComparedFigures from "../components/ComparedFigures.astro";
+import LiveComparison from "../components/LiveComparison.astro";
+import MissingFigures from "../components/MissingFigures.astro";
+import { findPlace, getPlaceProfile } from "../lib/api";
+import {
+  biggestDifferences,
+  comparedPlace,
+  compareTopics,
+  listParam,
+  MAX_PLACES,
+} from "../lib/compare";
+import { TOPICS } from "../lib/figures";
+import { placeKind } from "../lib/place";
+import type { PlaceMatch, PlaceProfile } from "../lib/types";
 
 export const prerender = false;
 
-const url = new URL(Astro.request.url);
-const placesParam = (url.searchParams.get("places") ?? "").trim();
-const indicatorsParam = (url.searchParams.get("indicators") ?? "").trim();
-const basisParam = url.searchParams.get("basis");
-const cookieHeader = Astro.request.headers.get("cookie") ?? undefined;
+const publicApiBase =
+  (typeof process !== "undefined" && process.env.SOUNDINGS_PUBLIC_API_BASE) || "";
+const opts = { cookieHeader: Astro.request.headers.get("cookie") ?? undefined };
+const params = Astro.url.searchParams;
 
-function splitCsv(raw: string): string[] {
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
+const asked = listParam(params, "places");
+const placeIds = asked.slice(0, MAX_PLACES);
+const chosenTopics = listParam(params, "topic").filter((key) => key in TOPICS);
+const indicators = listParam(params, "indicators"); // from the map, or a shared link
+const search = (params.get("add") ?? "").trim();
 
-const placeIds = splitCsv(placesParam);
-const indicators = splitCsv(indicatorsParam);
-const basis: ComparisonBasis =
-  basisParam === "rank" || basisParam === "absolute" || basisParam === "rate"
-    ? basisParam
-    : "percentile";
+const include = indicators.length > 0 ? indicators : chosenTopics;
+const stored = {
+  ...opts,
+  sourceMode: "stored" as const,
+};
+const settled = await Promise.allSettled(
+  // With nothing chosen, an empty list means every topic. Otherwise the
+  // population comes too, to turn totals into rates.
+  placeIds.map((id) =>
+    getPlaceProfile(id, include.length > 0 ? [...include, "population.total"] : [], stored),
+  ),
+);
+const profiles: PlaceProfile[] = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+const failed = settled.length - profiles.length;
+const places = profiles.map(comparedPlace);
+const ready = places.length >= 2;
 
-let response: ComparePlacesResponse | null = null;
-let error: string | null = null;
-const ready = placeIds.length > 0 && indicators.length > 0;
-
-if (ready) {
+// Without JavaScript, the search box submits the form and picks up here.
+let matches: PlaceMatch[] = [];
+let searchFailed = false;
+if (search) {
   try {
-    response = await comparePlaces(placeIds, indicators, {
-      basis,
-      cookieHeader,
-    });
-  } catch (err) {
-    error = err instanceof Error ? err.message : String(err);
+    const known = new Set(places.map((p) => p.id));
+    matches = (await findPlace(search, opts)).matches.filter((m) => !known.has(m.id)).slice(0, 8);
+  } catch {
+    searchFailed = true;
   }
 }
 
-const sources: SourceRef[] = response
-  ? response.results.map((c) => c.source)
-  : [];
+function link(ids: string[]): string {
+  const query = new URLSearchParams();
+  for (const id of ids) query.append("places", id);
+  for (const key of chosenTopics) query.append("topic", key);
+  for (const key of indicators) query.append("indicators", key);
+  return `/compare?${query}`;
+}
+const ids = places.map((p) => p.id);
+
+// The population was fetched for its own sake; don't show it unless asked.
+const wanted = (row: { indicator: string }) =>
+  include.length === 0 ||
+  include.some((key) => row.indicator === key || row.indicator.startsWith(`${key}.`));
+const visible = profiles.map((p) => ({
+  ...p,
+  indicators: p.indicators.filter(wanted),
+  missing: p.missing.filter(wanted),
+  failed: p.failed.filter(wanted),
+  not_requested: p.not_requested.filter(wanted),
+}));
+const all = ready ? compareTopics(places, visible) : [];
+const shown = all.filter((t) => t.figures.length > 0 || t.live);
+const empty = all.filter((t) => !shown.includes(t));
+const differences = ready && indicators.length === 0 ? biggestDifferences(visible) : [];
+const mixed = new Set(places.map((p) => p.type)).size > 1;
+const names = places.map((p) => p.name);
+const title =
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
 ---
 
-<Base title="Compare places">
-  <header class="compare-header">
-    <h2>Compare places</h2>
-    <p>
-      Query: <code>?places=ltla24:E06000004,ltla24:E08000001&amp;indicators=population.total,deprivation.imd.score</code>
-    </p>
-  </header>
+<Base title={ready ? `Compare ${title}` : "Compare places"}>
+  <h1>{ready ? title : "Compare places"}</h1>
+  {!ready && (
+    <p>Choose between two and {MAX_PLACES} places to see their figures side by side.</p>
+  )}
 
-  <form method="get" action="/compare" class="compare-form">
-    <label>
-      <span>Places (comma-separated IDs)</span>
-      <input type="text" name="places" value={placesParam} required />
-    </label>
-    <label>
-      <span>Indicators (comma-separated keys)</span>
-      <input type="text" name="indicators" value={indicatorsParam} required />
-    </label>
-    <label>
-      <span>Basis</span>
-      <select name="basis">
-        <option value="percentile" selected={basis === "percentile"}>percentile</option>
-        <option value="rank" selected={basis === "rank"}>rank</option>
-        <option value="absolute" selected={basis === "absolute"}>absolute</option>
-        <option value="rate" selected={basis === "rate"}>rate</option>
-      </select>
-    </label>
-    <button type="submit">Compare</button>
+  <form method="get" action="/compare" id="compare-form" data-api-base={publicApiBase}>
+    {places.length > 0 && (
+      <ul class="chosen" aria-label="Places chosen">
+        {places.map((place) => (
+          <li>
+            <input type="hidden" name="places" value={place.id} />
+            <a href={`/place/${encodeURIComponent(place.id)}`}>{place.name}</a>
+            <a
+              class="remove"
+              href={link(ids.filter((id) => id !== place.id))}
+              aria-label={`Remove ${place.name}`}>×</a
+            >
+          </li>
+        ))}
+      </ul>
+    )}
+    {indicators.map((key) => <input type="hidden" name="indicators" value={key} />)}
+
+    {places.length < MAX_PLACES ? (
+      <div class="search">
+        <label for="compare-search">{places.length === 0 ? "Add a place" : "Add another place"}</label>
+        <div class="search-row">
+          <input
+            id="compare-search"
+            type="search"
+            name="add"
+            value={search}
+            placeholder="Town, council, region or postcode"
+            autocomplete="off"
+            maxlength="200"
+          />
+          <button type="submit">Search</button>
+        </div>
+        <ul id="compare-results" class="results" aria-label="Matching places" hidden={matches.length === 0}>
+          {matches.map((m) => (
+            <li>
+              <a href={link([...ids, m.id])}>
+                {m.name} <span class="muted">{placeKind(m)}</span>
+              </a>
+              {m.note && <span class="muted note">{m.note}</span>}
+            </li>
+          ))}
+        </ul>
+        <p id="compare-status" class="muted" role="status">
+          {searchFailed && "Search isn't working just now. Try again in a minute."}
+          {search && !searchFailed && matches.length === 0 && `No other place found for “${search}”.`}
+        </p>
+      </div>
+    ) : (
+      <p class="muted">That's the most places you can compare at once. Remove one to add another.</p>
+    )}
+
+    {indicators.length > 0 ? (
+      <p class="muted">
+        Showing only the figures you picked.{" "}
+        <a href={`/compare?${ids.map((id) => `places=${encodeURIComponent(id)}`).join("&")}`}>
+          Show every topic
+        </a>
+      </p>
+    ) : (
+      places.length > 0 && (
+        <details open={chosenTopics.length > 0}>
+          <summary>Choose topics</summary>
+          <fieldset>
+            <legend class="muted">Leave them all unticked to see everything.</legend>
+            {Object.entries(TOPICS).map(([key, name]) => (
+              <label>
+                <input type="checkbox" name="topic" value={key} checked={chosenTopics.includes(key)} />
+                {name}
+              </label>
+            ))}
+          </fieldset>
+          <button type="submit">Update</button>
+        </details>
+      )
+    )}
   </form>
 
-  {!ready && (
-    <p class="hint">
-      Add at least one place and one indicator to the URL or the form above.
+  {failed > 0 && (
+    <p class="warning">
+      We couldn't load {failed === 1 ? "one of those places" : `${failed} of those places`}. The link
+      may be out of date.
+    </p>
+  )}
+  {asked.length > MAX_PLACES && (
+    <p class="warning">Only the first {MAX_PLACES} places are shown.</p>
+  )}
+  {mixed && ready && (
+    <p class="warning">
+      These are different kinds of place, so some figures will only exist for one of them.
     </p>
   )}
 
-  {error && (
-    <p class="error">Sorry — compare_places failed: {error}</p>
-  )}
-
-  {response && response.results.length === 0 && (
-    <p>No comparisons returned for the supplied places + indicators.</p>
-  )}
-
-  {response && response.results.map((comparison) => (
-    <CompareChart comparison={comparison} basis={basis} />
-  ))}
-
-  {response && response.caveats && response.caveats.length > 0 && (
-    <section class="caveats">
-      <h3>Caveats</h3>
+  {differences.length > 0 && (
+    <section class="differences">
+      <h2>Where they differ most</h2>
+      <p class="muted">
+        Compared with the range across all similar places. This only covers figures Soundings already
+        holds.
+      </p>
       <ul>
-        {response.caveats.map((c) => <li>{c}</li>)}
+        {differences.map((d) => (
+          <li>
+            <strong>{d.label}:</strong> {d.highest.figure} in {d.highest.name},{" "}
+            {places.length > 2 ? "down to " : ""}{d.lowest.figure} in {d.lowest.name}
+          </li>
+        ))}
       </ul>
     </section>
   )}
 
-  {response && (
-    <>
-      <SourceCitations sources={sources} />
-      <DataPanel
-        toolName="compare_places"
-        request={{ place_ids: placeIds, indicators, comparison_basis: basis }}
-        response={response}
-      />
-    </>
+  {shown.length > 1 && (
+    <nav aria-label="Topics on this page">
+      {shown.map((t) => <a href={`#${t.key}`}>{t.title}</a>)}
+    </nav>
   )}
 
-  <style>
-    .compare-header {
-      margin-bottom: var(--space-xl);
-    }
-    .compare-header h2 {
-      margin: 0 0 var(--space-xs) 0;
-    }
-    .compare-header p {
-      margin: 0;
-      color: var(--color-muted);
-      font-size: var(--font-size-sm);
-    }
-    .compare-header code {
-      font-family: var(--font-sans);
-      font-size: var(--font-size-xs);
-      background: var(--color-bg);
-      padding: var(--space-xs) var(--space-sm);
-      border-radius: var(--radius-sm);
-    }
-    .compare-form {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: var(--space-lg);
-      align-items: end;
-      margin-bottom: var(--space-xl);
-      padding: var(--space-lg);
-      background: var(--color-surface);
-      border-radius: var(--radius);
-      border: 1px solid var(--color-border-light);
-    }
-    .compare-form label {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    .compare-form label span {
-      font-weight: var(--font-weight-medium);
-      color: var(--color-primary);
-    }
-    .compare-form input,
-    .compare-form select {
-      padding: var(--space-sm) var(--space-md);
-    }
-    .compare-form button {
-      grid-column: 1 / -1;
-      justify-self: start;
-      margin-top: var(--space-sm);
-    }
-    .error {
-      background: #fee2e2;
-      color: #991b1b;
-      padding: var(--space-lg);
-      border-radius: var(--radius);
-    }
-    .hint {
-      color: var(--color-muted);
-      font-size: var(--font-size-sm);
-    }
-    .caveats {
-      margin-top: var(--space-xl);
-      padding: var(--space-lg);
-      background: #fef3c7;
-      border-radius: var(--radius);
-      font-size: var(--font-size-sm);
-    }
-    .caveats h3 {
-      margin-top: 0;
-      color: #92400e;
-    }
-    .caveats ul {
-      margin-bottom: 0;
-    }
-  </style>
+  {shown.map((t) => (
+    <section id={t.key} class="topic">
+      <h2>{t.title}</h2>
+      <ComparedFigures figures={t.figures} />
+      {t.live ? (
+        <LiveComparison
+          server:defer
+          places={places}
+          topic={t.key}
+          indicators={indicators}
+          missing={t.missing}
+        >
+          <p slot="fallback" class="muted" role="status">
+            Fetching {t.figures.length > 0 ? "more" : "the latest"} figures…
+          </p>
+        </LiveComparison>
+      ) : (
+        <MissingFigures names={t.missing} failed={t.failed} several />
+      )}
+    </section>
+  ))}
+
+  {empty.length > 0 && (
+    <p class="muted">Nothing yet for these places on: {empty.map((t) => t.title).join("; ")}.</p>
+  )}
 </Base>
+
+<script>
+  import "../scripts/compare_page";
+</script>
+
+<style is:global>
+  #compare-form .results {
+    margin: var(--space-xs) 0 0;
+    padding: 0;
+    list-style: none;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
+  #compare-form .results li + li {
+    border-top: 1px solid var(--color-border);
+  }
+  #compare-form .results a {
+    display: block;
+    padding: var(--space-sm) var(--space-md);
+  }
+  #compare-form .results a:hover,
+  #compare-form .results a:focus-visible {
+    background: var(--color-bg);
+  }
+  #compare-form .results .note {
+    display: block;
+    padding: 0 var(--space-md) var(--space-sm);
+  }
+</style>
+
+<style>
+  form {
+    margin: var(--space-lg) 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
+  .muted {
+    font-size: var(--font-size-sm);
+    color: var(--color-muted);
+  }
+  .chosen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin: 0 0 var(--space-md);
+    padding: 0;
+    list-style: none;
+  }
+  .chosen li {
+    display: flex;
+    align-items: center;
+    padding-left: var(--space-md);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+  }
+  .remove {
+    padding: var(--space-xs) var(--space-md);
+    font-size: var(--font-size-lg);
+    line-height: 1.2;
+    text-decoration: none;
+  }
+  .search label {
+    display: block;
+    margin-bottom: var(--space-xs);
+    font-weight: var(--font-weight-medium);
+  }
+  .search-row {
+    display: flex;
+    gap: var(--space-sm);
+  }
+  .search-row input {
+    flex: 1;
+    min-width: 0;
+  }
+  #compare-status:empty {
+    display: none;
+  }
+  details {
+    margin-top: var(--space-md);
+  }
+  summary {
+    cursor: pointer;
+    color: var(--color-accent);
+  }
+  fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: var(--space-xs) var(--space-md);
+    margin: var(--space-sm) 0 var(--space-md);
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    margin-bottom: var(--space-sm);
+  }
+  fieldset label {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: center;
+  }
+  .warning {
+    padding: var(--space-sm) var(--space-md);
+    background: #fef3c7;
+    color: #92400e;
+    border-radius: var(--radius);
+  }
+  .differences {
+    margin: var(--space-xl) 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 4px solid var(--color-accent);
+    border-radius: var(--radius);
+  }
+  .differences h2 {
+    margin-bottom: var(--space-xs);
+  }
+  .differences ul {
+    margin: 0;
+    padding-left: var(--space-md);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-md);
+    font-size: var(--font-size-sm);
+  }
+  .topic {
+    margin: var(--space-xl) 0;
+    scroll-margin-top: var(--space-md);
+  }
+</style>

@@ -1,11 +1,11 @@
 """mhclg.imd2025 + mhclg.imd2019 loaders.
 
-Downloads the IMD Excel workbook, parses it via `parser.parse_imd_xlsx`, and
+Downloads the IMD Excel workbooks, parses them via `parser.parse_imd_xlsx`, and
 upserts the LSOA-level indicators into `data.indicator_value`. LTLA
 aggregation is a separate step (see `aggregation.py`).
 
-The 2019 loader is a small subclass that overrides `source_id`, the default
-URL, and the period. Both sources coexist — `fetch_indicator(period=None)`
+The 2019 loader is a small subclass that overrides `source_id`, the
+URLs, and the period. Both sources coexist — `fetch_indicator(period=None)`
 returns the latest period (so 2025 wins by default).
 """
 
@@ -17,27 +17,25 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from soundings.adapters.base import LoaderAdapter, LoaderResult
-from soundings.adapters.mhclg_imd2025.parser import parse_imd_xlsx
+from soundings.adapters.mhclg_imd2025.parser import COLUMN_TO_INDICATOR, parse_imd_xlsx
 from soundings.db.models.data import IndicatorValue, TrendPoint
 
-# URLs and periods pinned in ADR-0002.
-# IMD 2025 splits raw scores into File 5; deciles/ranks live in File 2.
-# We load File 5 for scores. Decile-based indicators are not yet wired up
-# for the 2025 edition (tracked in PLAN.md).
-# IMD 2019 publishes scores + deciles in a single workbook (File 2).
-IMD2025_BULK_URL = (
-    "https://assets.publishing.service.gov.uk/media/691ded34513046b952c500bd/"
-    "File_5_IoD2025_Scores_for_the_Indices_of_Deprivation.xlsx"
+# URLs and periods pinned in ADR-0002. For both editions, MHCLG publishes the scores
+# in File 5 and the overall decile in File 1. (File 2 has ranks and deciles only.)
+_MEDIA = "https://assets.publishing.service.gov.uk/media/"
+IMD2025_URLS = (
+    _MEDIA + "691ded34513046b952c500bd/File_5_IoD2025_Scores_for_the_Indices_of_Deprivation.xlsx",
+    _MEDIA + "691dece32c6b98ecdbc500d5/File_1_IoD2025_Index_of_Multiple_Deprivation.xlsx",
 )
-IMD2019_BULK_URL = (
-    "https://assets.publishing.service.gov.uk/media/5d8b3ade40f0b60999a23330/"
-    "File_2_-_IoD2019_Domains_of_Deprivation.xlsx"
+IMD2019_URLS = (
+    _MEDIA + "5d8b3b51ed915d036a455aa6/File_5_-_IoD2019_Scores.xlsx",
+    _MEDIA + "5d8b3abded915d0373d3540f/File_1_-_IMD2019_Index_of_Multiple_Deprivation.xlsx",
 )
 
 
 class MhclgImd2025Loader(LoaderAdapter):
     source_id = "mhclg.imd2025"
-    default_url = IMD2025_BULK_URL
+    urls = IMD2025_URLS
     period = "2025"
 
     def __init__(
@@ -45,32 +43,34 @@ class MhclgImd2025Loader(LoaderAdapter):
         engine: AsyncEngine,
         *,
         http_client: httpx.AsyncClient | None = None,
-        url: str | None = None,
     ) -> None:
         super().__init__(engine)
         self._client = http_client
-        self._url = url or self.default_url
 
     async def load(self, run_id: str | None = None) -> LoaderResult:
         owns_client = self._client is None
         client = self._client or httpx.AsyncClient(timeout=120.0, follow_redirects=True)
         try:
-            response = await client.get(self._url)
-            response.raise_for_status()
-            blob = response.content
+            blobs = []
+            for url in self.urls:
+                response = await client.get(url)
+                response.raise_for_status()
+                blobs.append(response.content)
         finally:
             if owns_client:
                 await client.aclose()
-        return await self.load_from_bytes(blob)
+        return await self.load_from_bytes(*blobs)
 
     # asyncpg caps a statement at 32_767 placeholders. Each record uses 8
     # columns, so 4_000 rows per batch gives comfortable headroom.
     _INSERT_BATCH_SIZE = 4_000
 
-    async def load_from_bytes(self, blob: bytes) -> LoaderResult:
-        rows = parse_imd_xlsx(blob)
-        if not rows:
-            return LoaderResult(rows_written=0)
+    async def load_from_bytes(self, *blobs: bytes) -> LoaderResult:
+        by_area = {(r.lsoa_code, r.indicator_key): r for b in blobs for r in parse_imd_xlsx(b)}
+        rows = list(by_area.values())
+        missing = {key for key, _ in COLUMN_TO_INDICATOR} - {r.indicator_key for r in rows}
+        if missing:
+            raise ValueError(f"IMD {self.period}: no figures for {', '.join(sorted(missing))}")
 
         retrieved = datetime.now(tz=UTC)
         records = [
@@ -157,5 +157,5 @@ class MhclgImd2025Loader(LoaderAdapter):
 
 class MhclgImd2019Loader(MhclgImd2025Loader):
     source_id = "mhclg.imd2019"
-    default_url = IMD2019_BULK_URL
+    urls = IMD2019_URLS
     period = "2019"

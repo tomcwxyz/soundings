@@ -117,12 +117,12 @@ async def _detect_percentile_and_divergence(
             WHERE id = :place_id
         ),
         queried AS (
-            SELECT iv.value
+            SELECT iv.value, iv.period
             FROM data.indicator_value iv
             WHERE iv.place_id = :place_id
               AND iv.indicator_key = :key
               AND iv.value IS NOT NULL
-            ORDER BY iv.retrieved_at DESC
+            ORDER BY iv.period DESC
             LIMIT 1
         ),
         peers AS (
@@ -131,6 +131,7 @@ async def _detect_percentile_and_divergence(
             JOIN geography.place p ON p.id = iv.place_id
             WHERE iv.indicator_key = :key
               AND iv.value IS NOT NULL
+              AND iv.period = (SELECT period FROM queried)
               AND p.type = (SELECT type FROM place_type)
         ),
         stats AS (

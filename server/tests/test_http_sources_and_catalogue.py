@@ -30,3 +30,13 @@ async def test_get_v1_catalogue_indicators_returns_real_indicators() -> None:
     keys = {ind["key"] for ind in body["indicators"]}
     assert "population.total" in keys
     assert "deprivation.imd.score" in keys
+
+
+async def test_catalogue_says_which_indicators_can_be_mapped() -> None:
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.get("/v1/catalogue/indicators")
+    mappable = {i["key"]: i["mappable"] for i in response.json()["indicators"]}
+    assert mappable["crime.recorded_crime_rate"]
+    assert mappable["health.smoking_prevalence"]
+    assert not mappable["infrastructure.food_banks_count"]

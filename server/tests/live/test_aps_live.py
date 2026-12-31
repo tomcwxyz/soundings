@@ -4,9 +4,8 @@ Marker `live` — runs nightly, not in PR CI. No auth strictly required;
 sets `NOMIS_API_KEY` opportunistically (higher rate limit) if available.
 
 Asserts a plausible Stockton-on-Tees employment rate (0.5–0.85 fraction).
-Field codes in `catalogue/nomis-mapping.yaml` (variable/sex/age) are
-plausible-but-unverified; if this test fails the most likely cause is a
-mismatched APS field code rather than an API outage.
+Field codes in `catalogue/nomis-mapping.yaml` were checked against the API's
+code lists on 2026-12-23.
 """
 
 import pytest

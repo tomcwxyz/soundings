@@ -231,3 +231,48 @@ async def test_place_type_not_in_mapping_returns_none(tmp_path: Path) -> None:
             "economy.employment_rate", "lsoa21:E01001234", period=None
         )
     assert iv is None
+
+
+async def test_latest_period_is_chosen_by_date(tmp_path: Path) -> None:
+    await _seed_aps_source()
+    rows = [("Oct 2024-Sep 2025", 70.0), ("Jan 2025-Dec 2025", 71.4), ("Apr 2025-Mar 2026", 73.5)]
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=_sample_payload(rows)))
+    async with httpx.AsyncClient(transport=transport) as http:
+        adapter = OnsApsAdapter(
+            get_engine(),
+            nomis_client=NomisClient(http_client=http),
+            mapping_path=_stub_mapping(tmp_path, unit="proportion"),
+        )
+        iv = await adapter.fetch_indicator("economy.employment_rate", "ltla24:E06000004", None)
+        trend = await adapter.fetch_trend(
+            "economy.employment_rate", "ltla24:E06000004", period_from="Jan 2025-Dec 2025"
+        )
+
+    assert iv is not None and trend is not None
+    assert iv.period == "Apr 2025-Mar 2026"
+    assert iv.unit == trend.unit == "proportion"
+    assert [p.period for p in trend.points] == ["Jan 2025-Dec 2025", "Apr 2025-Mar 2026"]
+
+
+async def test_employment_and_unemployment_do_not_share_a_cache_entry() -> None:
+    """Both come from the same dataset and differ only in the `variable` code."""
+    await _seed_aps_source()
+    by_variable = {"45": 74.0, "83": 4.3}
+    transport = httpx.MockTransport(
+        lambda req: httpx.Response(
+            200,
+            json=_sample_payload([("Jul 2025-Jun 2026", by_variable[req.url.params["variable"]])]),
+        )
+    )
+    async with httpx.AsyncClient(transport=transport) as http:
+        adapter = OnsApsAdapter(get_engine(), nomis_client=NomisClient(http_client=http))
+        employed = await adapter.fetch_indicator(
+            "economy.employment_rate", "ltla24:E06000004", None
+        )
+        unemployed = await adapter.fetch_indicator(
+            "economy.unemployment_rate", "ltla24:E06000004", None
+        )
+
+    assert employed is not None and unemployed is not None
+    assert employed.value == pytest.approx(0.74)
+    assert unemployed.value == pytest.approx(0.043)

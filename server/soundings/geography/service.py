@@ -15,6 +15,7 @@ from sqlalchemy.orm import aliased
 
 from soundings.adapters.postcodes_io.adapter import PostcodesIoAdapter
 from soundings.db.models.geography import Place, PlaceHierarchy, Postcode
+from soundings.geography.search import search_places
 
 POSTCODE_FRESHNESS = timedelta(days=30)
 BoundaryMode = Literal["current_boundary", "historical"]
@@ -24,6 +25,8 @@ BoundaryMode = Literal["current_boundary", "historical"]
 class PlaceMatch:
     place: Place
     confidence: float
+    within: str | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -121,24 +124,22 @@ class GeographyService:
         limit: int = 5,
         as_of: date | None = None,
     ) -> list[PlaceMatch]:
-        """Fuzzy place-name search constrained to places valid on one date."""
-        boundary_date = as_of or date.today()
-        similarity = func.similarity(Place.name, query).label("score")
-        stmt = (
-            select(Place, similarity)
-            .where(
-                similarity > 0.1,
-                or_(Place.valid_from.is_(None), Place.valid_from <= boundary_date),
-                or_(Place.valid_to.is_(None), Place.valid_to > boundary_date),
+        """Places matching a name, best first, among those valid on one date."""
+        async with self._engine.connect() as conn:
+            found = await search_places(
+                conn, query, types=geography_types, limit=limit, as_of=as_of
             )
-            .order_by(similarity.desc())
-            .limit(limit)
-        )
-        if geography_types:
-            stmt = stmt.where(Place.type.in_(geography_types))
         async with AsyncSession(self._engine) as session:
-            rows = (await session.execute(stmt)).all()
-        return [PlaceMatch(place=r.Place, confidence=float(r.score)) for r in rows]
+            places = {
+                p.id: p
+                for p in await session.scalars(
+                    select(Place).where(Place.id.in_([m.place_id for m in found]))
+                )
+            }
+        return [
+            PlaceMatch(places[m.place_id], m.confidence, within=m.within, note=m.note)
+            for m in found
+        ]
 
     async def find_containing_places(self, place_id: str) -> list[Place]:
         """Current-boundary ancestors of a place.

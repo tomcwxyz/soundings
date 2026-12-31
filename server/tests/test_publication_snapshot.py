@@ -70,6 +70,25 @@ async def test_snapshot_only_returns_cleared_full_or_minimal() -> None:
     assert ids == {keep, keep_minimal}
 
 
+async def test_snapshot_drops_free_text_stored_under_older_rules() -> None:
+    await _clean()
+    record_id = await _seed_record(timestamp=datetime.now(tz=UTC) - timedelta(days=1))
+    async with get_engine().begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE corpus.question_record SET tool_inputs_redacted = "
+                '\'{"query": "Help for Margaret", "place_id": "ltla24:E08000035"}\' '
+                "WHERE id = :id"
+            ),
+            {"id": record_id},
+        )
+
+    rows = await select_publishable(get_engine(), period_end=datetime.now(tz=UTC))
+
+    assert rows[0].tool_inputs_redacted == {"place_id": "ltla24:E08000035"}
+    assert not hasattr(rows[0], "session_id")
+
+
 async def test_snapshot_filters_by_period_end() -> None:
     await _clean()
     now = datetime.now(tz=UTC)

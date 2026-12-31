@@ -40,5 +40,6 @@ if (target.document === undefined) {
   target.SVGElement = dom.SVGElement;
   target.Node = dom.Node;
   target.Text = dom.Text;
-  target.navigator = dom.navigator;
+  // Node 21 and later has its own `navigator`, which can't be replaced.
+  target.navigator ??= dom.navigator;
 }

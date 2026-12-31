@@ -28,8 +28,8 @@ All Feature Services live on `services1.arcgis.com/ESMARspQHYMw9BZ9` unless othe
 
 | Layer | Edition | OGP page | FeatureServer endpoint |
 |---|---|---|---|
-| LSOA 2021 (England + Wales) | BSC (BUC not published) | [LSOA Dec 2021 BSC](https://geoportal.statistics.gov.uk/search?q=LSOA+2021+BSC) | `Lower_layer_Super_Output_Areas_December_2021_Boundaries_EW_BSC` *(unverified)* |
-| MSOA 2021 (England + Wales) | BGC (BUC not published) | [MSOA Dec 2021 BGC](https://geoportal.statistics.gov.uk/search?q=MSOA+2021+BGC) | `Middle_layer_Super_Output_Areas_December_2021_Boundaries_EW_BGC_V3` (verified 9 November 2026; 7,264 areas) |
+| LSOA 2021 (England + Wales) | BSC (BUC not published) | [LSOA Dec 2021 BSC](https://geoportal.statistics.gov.uk/search?q=LSOA+2021+BSC) | `LSOA_2021_EW_BSC_V4_RUC` (verified 30 December 2026; 35,672 areas. The layer without `_RUC` now needs a token) |
+| MSOA 2021 (England + Wales) | BSC (BUC not published) | [MSOA Dec 2021 BSC](https://geoportal.statistics.gov.uk/search?q=MSOA+2021+BSC) | `MSOA_2021_EW_BSC_V3_RUC` (verified 30 December 2026; 7,264 areas. The BGC layer now needs a token) |
 | LTLA 2024 (UK) | BUC (May 2024) | [LAD May 2024 BUC](https://geoportal.statistics.gov.uk/datasets/ons::local-authority-districts-may-2024-boundaries-uk-buc-2/about) | `Local_Authority_Districts_May_2024_Boundaries_UK_BUC` *(unverified)* |
 | UTLA 2024 (UK) | BUC (December 2024) | [CTYUA Dec 2024 BUC](https://geoportal.statistics.gov.uk/datasets/ons::counties-and-unitary-authorities-december-2024-boundaries-uk-buc-2/explore) | `Counties_and_Unitary_Authorities_December_2024_Boundaries_UK_BUC` |
 | Region 2024 (England) | BGC (BUC not published) | [Regions Dec 2024 BGC](https://geoportal.statistics.gov.uk/datasets/ons::regions-december-2024-boundaries-en-bgc-2/about) | `Regions_December_2024_Boundaries_EN_BGC` *(unverified)* |

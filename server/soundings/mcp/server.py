@@ -13,8 +13,12 @@ from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import text
 
 from soundings.ask.dispatcher import ToolDispatcher
+from soundings.ask.limits import visitor_address
+from soundings.ask.orchestrator import AskOrchestrator
+from soundings.ask.prompts import SystemPromptBuilder
 from soundings.contracts.observation import GetObservationsInput
 from soundings.core.config import get_settings
+from soundings.mcp.sharing import SharingMCP
 from soundings.tools.compare_places import ComparePlacesInput, compare_places
 from soundings.tools.detect_insights import DetectInsightsInput, detect_insights
 from soundings.tools.find_organisations_in_place import (
@@ -73,7 +77,8 @@ def build_mcp_server(state: Any | None = None) -> FastMCP:
             site_origin,
         ],
     )
-    mcp = FastMCP(name="soundings", transport_security=security)
+    mcp = SharingMCP(name="soundings", transport_security=security)
+    mcp.state = state
 
     @mcp.tool(name="find_place", description=_TOOL_DESCRIPTIONS["find_place"])
     async def _find_place(
@@ -433,19 +438,12 @@ def build_mcp_server(state: Any | None = None) -> FastMCP:
         if state is None:
             raise RuntimeError("MCP ask invoked without app state")
 
-        from soundings.ask.dispatcher import ToolDispatcher
-        from soundings.ask.orchestrator import AskOrchestrator
-        from soundings.ask.prompts import SystemPromptBuilder
-        from soundings.core.config import get_settings
-
         settings = get_settings()
         if not settings.anthropic_api_key:
             raise RuntimeError("ANTHROPIC_API_KEY not configured")
 
         place_name: str | None = None
         if place_id:
-            from sqlalchemy import text
-
             async with state.engine.connect() as conn:
                 row = (
                     await conn.execute(
@@ -461,25 +459,38 @@ def build_mcp_server(state: Any | None = None) -> FastMCP:
             place_id=place_id,
         )
         dispatcher = ToolDispatcher(state)
+        request = mcp.get_context().request_context.request
         orchestrator = AskOrchestrator(
             dispatcher=dispatcher,
             prompt_builder=prompt_builder,
             api_key=settings.anthropic_api_key,
             model=settings.ask_model,
+            answer_cache=state.answer_cache,
+            limits=state.ask_limits,
+            visitor=visitor_address(request, settings.client_ip_header) if request else None,
         )
 
         blocks: list[dict[str, Any]] = []
         sources: list[dict[str, Any]] = []
+        answered: str | None = None
+        problem: str | None = None
 
         async def callback(event: dict[str, Any]) -> None:
+            nonlocal answered, problem
             if event["type"] == "block":
                 blocks.append(event["block"])
             elif event["type"] == "sources":
                 sources.clear()
                 sources.extend(event["sources"])
+            elif event["type"] == "outcome":
+                answered = event["answered"]
+            elif event["type"] == "error":
+                problem = event["message"]
 
         await orchestrator.run(query, callback)
-        return {"blocks": blocks, "sources": sources}
+        if problem:
+            raise RuntimeError(problem)
+        return {"blocks": blocks, "sources": sources, "answered": answered}
 
     _MCP_SERVER = mcp
     return mcp

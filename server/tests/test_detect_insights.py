@@ -132,3 +132,26 @@ async def test_empty_signals_when_no_data() -> None:
     )
 
     assert result.signals == []
+
+
+async def test_signals_compare_places_within_the_latest_year() -> None:
+    """Every place grew tenfold. Older years must not make the lowest place look typical."""
+    engine = get_engine()
+    lowest = await _seed_places_and_values()
+    async with engine.begin() as conn:
+        for year, factor in (("2022", 0.01), ("2023", 0.1)):
+            await conn.execute(
+                text(
+                    "INSERT INTO data.indicator_value "
+                    "(place_id, indicator_key, period, value, source_id, retrieved_at, caveats) "
+                    "SELECT place_id, indicator_key, :y, value * :f, source_id, "
+                    "retrieved_at + interval '1 hour', caveats "
+                    "FROM data.indicator_value WHERE period = '2024'"
+                ),
+                {"y": year, "f": factor},
+            )
+
+    result = await detect_insights(DetectInsightsInput(place_id=lowest), engine)
+
+    extreme = [s for s in result.signals if s.kind == "extreme_percentile"]
+    assert [s.evidence_payload["pct_rank"] for s in extreme] == [0.0]

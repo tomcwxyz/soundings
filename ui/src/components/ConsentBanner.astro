@@ -6,7 +6,7 @@ const { consentLevel, hasConsentChoice } =
   readConsentFromCookieString(cookieHeader);
 
 const labels = {
-  full: "full question sharing",
+  full: "full question",
   minimal: "minimal metadata only",
   none: "off",
 } as const;
@@ -20,8 +20,8 @@ const labels = {
     <div>
       <strong>
         {hasConsentChoice
-          ? `Corpus sharing: ${labels[consentLevel]}`
-          : "Choose what to share with the public corpus"}
+          ? `Question sharing: ${labels[consentLevel]}`
+          : "Choose what to share with the public question bank"}
       </strong>
       <p>
         {hasConsentChoice
@@ -29,7 +29,7 @@ const labels = {
           : "Nothing is captured until you choose. Questions are sanitised before publication."}
         <a href="/about">How this works</a>
         ·
-        <a href="/corpus">Browse the corpus</a>
+        <a href="/question-bank">See the question bank</a>
       </p>
     </div>
 
@@ -51,7 +51,7 @@ const labels = {
     </button>
     <button type="button" data-consent-level="none">
       <strong>None</strong>
-      <span>Do not add this session to the corpus.</span>
+      <span>Do not share anything from this session.</span>
     </button>
   </div>
 

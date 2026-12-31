@@ -9,10 +9,9 @@
 // `credentials: "include"` makes the session + consent cookies
 // round-trip on UI ↔ API calls.
 
+import type { QuestionView, RankedQuestion, UnansweredTopic } from "./question_bank";
 import type {
   CivilSocietyProfile,
-  ComparePlacesResponse,
-  ComparisonBasis,
   ConsentLevel,
   ConsentResponse,
   FeedbackResponse,
@@ -44,6 +43,14 @@ interface RequestOptions {
   cookieHeader?: string;
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(path: string, response: Response) {
+    super(`${path} ${response.status} ${response.statusText}`);
+    this.status = response.status;
+  }
+}
+
 async function postJSON<T>(
   path: string,
   body: unknown,
@@ -67,7 +74,7 @@ async function postJSON<T>(
     credentials: "include",
   });
   if (!response.ok) {
-    throw new Error(`${path} ${response.status} ${response.statusText}`);
+    throw new ApiError(path, response);
   }
   return (await response.json()) as T;
 }
@@ -87,12 +94,12 @@ export async function findPlace(
 
 export async function getPlaceProfile(
   placeId: string,
-  include: string[] = ["population", "deprivation"],
-  opts: { cookieHeader?: string } = {},
+  include: string[] = [],
+  opts: { sourceMode?: "all" | "stored" | "live"; cookieHeader?: string } = {},
 ): Promise<PlaceProfile> {
   return postJSON<PlaceProfile>(
     "/v1/tools/get_place_profile",
-    { place_id: placeId, include },
+    { place_id: placeId, include, source_mode: opts.sourceMode },
     opts,
   );
 }
@@ -107,30 +114,6 @@ export async function getIndicators(
     { place_id: placeId, indicators },
     opts,
   );
-}
-
-export async function comparePlaces(
-  placeIds: string[],
-  indicators: string[],
-  opts: {
-    basis?: ComparisonBasis;
-    period?: string | null;
-    cookieHeader?: string;
-  } = {},
-): Promise<ComparePlacesResponse> {
-  const body: Record<string, unknown> = {
-    place_ids: placeIds,
-    indicators,
-  };
-  if (opts.basis !== undefined) {
-    body.comparison_basis = opts.basis;
-  }
-  if (opts.period !== undefined && opts.period !== null) {
-    body.period = opts.period;
-  }
-  return postJSON<ComparePlacesResponse>("/v1/tools/compare_places", body, {
-    cookieHeader: opts.cookieHeader,
-  });
 }
 
 export async function getTrend(
@@ -221,21 +204,7 @@ export async function getCivilSocietyProfile(
   );
 }
 
-export interface CorpusQuestion {
-  id: string;
-  timestamp: string;
-  capture_level: string;
-  question: string | null;
-  tool_called: string;
-  geography: { type: string; name: string }[];
-  indicators: string[];
-  sources: string[];
-  result_status: string;
-  asker_sector: string | null;
-  marked_useful: boolean | null;
-}
-
-export interface CorpusManifest {
+export interface QuestionBankManifest {
   available: boolean;
   period?: string;
   catalogue_version?: string;
@@ -244,38 +213,39 @@ export interface CorpusManifest {
   files: { name: string; sha256: string; size_bytes: number; exists: boolean }[];
 }
 
-export async function getCorpusQuestions(
-  opts: { limit?: number; cookieHeader?: string } = {},
-): Promise<{ count: number; questions: CorpusQuestion[] }> {
-  const params = new URLSearchParams();
-  if (opts.limit) params.set("limit", String(opts.limit));
-  const qs = params.toString();
-  const url = `${apiBase()}/v1/corpus/recent${qs ? `?${qs}` : ""}`;
+async function getJSON<T>(path: string, cookieHeader?: string): Promise<T> {
   const headers: Record<string, string> = {};
-  if (opts.cookieHeader) headers["Cookie"] = opts.cookieHeader;
-  const response = await fetch(url, {
-    headers,
-    credentials: "include",
-  });
+  if (cookieHeader) headers["Cookie"] = cookieHeader;
+  const response = await fetch(`${apiBase()}${path}`, { headers, credentials: "include" });
   if (!response.ok) {
-    throw new Error(`/v1/corpus/recent ${response.status} ${response.statusText}`);
+    throw new Error(`${path} ${response.status} ${response.statusText}`);
   }
-  return (await response.json()) as { count: number; questions: CorpusQuestion[] };
+  return (await response.json()) as T;
 }
 
-export async function getCorpusManifest(
+export async function getRankedQuestions(opts: {
+  view: QuestionView;
+  limit?: number;
+  cookieHeader?: string;
+}): Promise<{ view: QuestionView; total: number; questions: RankedQuestion[] }> {
+  const params = new URLSearchParams({ view: opts.view });
+  if (opts.limit) params.set("limit", String(opts.limit));
+  return getJSON(`/v1/question-bank/questions?${params}`, opts.cookieHeader);
+}
+
+export async function getUnansweredTopics(
+  opts: { topic?: string; perTopic?: number; cookieHeader?: string } = {},
+): Promise<{ topics: UnansweredTopic[] }> {
+  const params = new URLSearchParams();
+  if (opts.topic) params.set("topic", opts.topic);
+  if (opts.perTopic) params.set("per_topic", String(opts.perTopic));
+  return getJSON(`/v1/question-bank/unanswered?${params}`, opts.cookieHeader);
+}
+
+export async function getQuestionBankManifest(
   opts: { cookieHeader?: string } = {},
-): Promise<CorpusManifest> {
-  const headers: Record<string, string> = {};
-  if (opts.cookieHeader) headers["Cookie"] = opts.cookieHeader;
-  const response = await fetch(`${apiBase()}/v1/corpus/manifest`, {
-    headers,
-    credentials: "include",
-  });
-  if (!response.ok) {
-    throw new Error(`/v1/corpus/manifest ${response.status} ${response.statusText}`);
-  }
-  return (await response.json()) as CorpusManifest;
+): Promise<QuestionBankManifest> {
+  return getJSON("/v1/question-bank/manifest", opts.cookieHeader);
 }
 
 // get_observations (Phase 7 / observations MVP) ------------------------------
@@ -342,4 +312,24 @@ export async function submitObservation(
   return postJSON<SubmitObservationOutput>("/v1/observations", input, {
     cookieHeader: opts.cookieHeader,
   });
+}
+
+export interface Contributor {
+  organisation_id: string;
+  organisation_name: string;
+}
+
+/** Who is signed in to contribute, or null. Runs on the server. */
+export async function getContributor(
+  cookieHeader: string | null,
+): Promise<Contributor | null> {
+  if (!cookieHeader?.includes("soundings_contrib_session=")) return null;
+  try {
+    const response = await fetch(`${apiBase()}/v1/contribute/session`, {
+      headers: { Accept: "application/json", Cookie: cookieHeader },
+    });
+    return response.ok ? ((await response.json()) as Contributor) : null;
+  } catch {
+    return null;
+  }
 }

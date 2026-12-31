@@ -1,73 +1,35 @@
-"""Async HTTP wrapper for the OHID Fingertips API.
+"""Downloads everything published for one Fingertips indicator, as CSV.
 
-Base: https://fingertips.phe.org.uk/api/
-
-The public API is unauthenticated. We hit
-`/latest_data/all_indicators_in_profile_group_for_child_areas` which
-returns every indicator × sex × age × area for a given
-(profile_id, group_id, area_type_id) page. This is the one data
-endpoint that reliably returns JSON; the `/all_data/json/by_indicator_id`
-endpoint older docs mention currently 500s.
-
-Multiple soundings indicator keys can share a single response page,
-so the adapter caches the response by (profile_id, group_id,
-area_type_id) and filters client-side.
+The API is open and needs no key. Open Government Licence v3.0.
 """
 
-from typing import Any
-
 import httpx
-from aiolimiter import AsyncLimiter
 
 FINGERTIPS_BASE = "https://fingertips.phe.org.uk/api"
 
+DISTRICTS_AND_UNITARIES = 501
+COUNTIES_AND_UNITARIES = 502
+_REGIONS = 6
+# A download can be 30 MB, and the service can take a minute to prepare it.
+_TIMEOUT = 180.0
+
 
 class FingertipsClient:
-    def __init__(
-        self,
-        http_client: httpx.AsyncClient | None = None,
-        *,
-        rate_per_second: float = 4.0,
-    ) -> None:
+    def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
         self._client = http_client
-        self._owns_client = http_client is None
-        self._limiter = AsyncLimiter(max_rate=rate_per_second, time_period=1)
 
-    async def get_group_data(
-        self,
-        *,
-        profile_id: int,
-        group_id: int,
-        area_type_id: int,
-        parent_area_code: str = "E92000001",
-    ) -> list[dict[str, Any]]:
-        """Returns the full (indicator × sex × age × area) page.
-
-        Each top-level record has:
-          - Grouping: list of metadata entries with IndicatorId, GroupingId
-          - Sex: {Id, Name}
-          - Age: {Id, Name}
-          - Data: list of {AreaCode, Val, Year, ...} per area
-        """
-        params: dict[str, str | int] = {
-            "profile_id": profile_id,
-            "group_id": group_id,
-            "area_type_id": area_type_id,
-            "parent_area_code": parent_area_code,
+    async def download(self, indicator_id: int, area_type_id: int) -> bytes:
+        """Every year for these councils, and for regions and England."""
+        url = f"{FINGERTIPS_BASE}/all_data/csv/by_indicator_id"
+        params = {
+            "indicator_ids": indicator_id,
+            "child_area_type_id": area_type_id,
+            "parent_area_type_id": _REGIONS,
         }
-        async with self._limiter:
-            client = self._client or httpx.AsyncClient(timeout=30.0)
-            try:
-                response = await client.get(
-                    f"{FINGERTIPS_BASE}/latest_data/all_indicators_in_profile_group_for_child_areas",
-                    params=params,
-                )
-                response.raise_for_status()
-                payload = response.json()
-            finally:
-                if self._owns_client:
-                    await client.aclose()
-
-        if not isinstance(payload, list):
-            return []
-        return payload
+        if self._client is not None:
+            response = await self._client.get(url, params=params)
+        else:
+            async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+                response = await client.get(url, params=params)
+        response.raise_for_status()
+        return response.content

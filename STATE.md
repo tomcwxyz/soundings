@@ -84,8 +84,9 @@ Complete. These phases established:
 - loader/passthrough adapter architecture;
 - HTTP + MCP transports;
 - place profiles, comparisons and trends;
-- consent-aware question capture and sanitisation;
-- the public corpus publication path;
+- consent-aware question capture and sanitisation, on the site and from connected
+  AI tools (`/connect`, `server/soundings/mcp/sharing.py`);
+- the public question bank and its monthly releases;
 - civil-society organisation and grant data;
 - the first production UI and charting layer.
 
@@ -97,7 +98,7 @@ Shipped.
 - Typed answer blocks for prose, indicator cards, charts, maps, organisations and neighbourhood tables.
 - Multi-turn follow-up questions with stored conversation/place context.
 - Completed first-turn answers are cached for 24 hours with their full tool/message history, so reload/back-navigation can replay instantly without losing follow-up capability.
-- The UI keeps a browser-local list of recently completed questions; any cross-user “previously asked” experience should be built from the consented corpus rather than the private answer cache.
+- The UI keeps a browser-local list of recently completed questions; any cross-user “previously asked” experience should be built from the consented question bank rather than the private answer cache.
 - LSOA/ward neighbourhood analysis through `get_sub_areas`.
 - Give Food point data for food-bank questions.
 - Richer civil-society profiles, cause classifications, notable organisations and operating-area context.
@@ -144,8 +145,8 @@ Shipped on `feat/observations-mvp`, merged into this baseline on 29 August 2026.
 
 A hybrid contribution layer sitting alongside the read-only indicator stack: organisations record short, attributed observations (quantitative or qualitative) against a place, a theme and optionally an existing indicator.
 
-- New `catalogue.theme`, `data.observation` and `contribution.contributor_session` tables (migration `0016_observation_schema`, renumbered during the 16 September integration to chain after the 360Giving/temporal migrations `0011`–`0015`). 12 initial themes seeded.
-- **Hybrid sign-up:** organisations already in `data.organisation` (Charity Commission, FindThatCharity) self-identify via magic-link auth; organisations not in any register get a lightweight profile created on sign-up (`source_id = 'ctx.manual_signup'`). Both paths produce a `data.organisation.id` that observations reference.
+- New `catalogue.theme`, `data.observation` and `contribution.contributor_session` tables (migration `0016_observation_schema`, renumbered during the 16 September integration to chain after the 360Giving/temporal migrations `0011`–`0015`). 12 initial themes seeded; 18 since December 2026.
+- **Hybrid sign-up:** organisations sign in with an emailed link. Those on a register get one straight away if the address matches the register's contact email or website; everyone else waits for the site owner to approve them (`python -m soundings.contribute.admin`). Approving an organisation on no register creates its profile (`source_id = 'ctx.manual_signup'`).
 - Append-only, auto-accept, public attribution for the MVP — no moderation queue yet.
 - `POST /v1/observations` submission endpoint, and `get_observations` surfaced through HTTP, MCP, and the `/v1/ask` dispatcher.
 - UI: an observations panel on `/place/[id]`, a public `/observations` stream, and a `/contribute` submission form (with a footer nav link alongside Explore/Corpus/About).
@@ -163,7 +164,7 @@ flowchart LR
     tools --> ask[Ask orchestrator]
     ask --> ui[Astro UI / maps / charts]
     ui --> capture[Consent-aware question capture]
-    capture --> corpus[Public corpus publication]
+    capture --> corpus[Public question bank]
 ```
 
 The catalogue remains the contract: source/indicator definitions determine what adapters can serve and what the UI/model should be allowed to request.

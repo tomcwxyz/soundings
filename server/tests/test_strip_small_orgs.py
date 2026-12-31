@@ -60,3 +60,26 @@ def test_match_is_case_insensitive() -> None:
     assert "stockton foodbank" not in out.payload["natural_language_question"].lower()
     assert "[redacted org]" in out.payload["natural_language_question"]
     assert out.fires == 1
+
+
+def test_short_common_names_need_capitals() -> None:
+    """Real registered names include "Youth Club"; don't redact ordinary words."""
+    rule = StripSmallOrgNames(small_org_names=["Youth Club", "HOPE"])
+    out = rule.apply(
+        {"natural_language_question": "I hope there is a youth club near Hope or the Youth Club"},
+        CONFIG,
+    )
+    assert out.payload["natural_language_question"] == (
+        "I hope there is a youth club near [redacted org] or the [redacted org]"
+    )
+
+
+def test_names_only_match_whole_words_and_ignore_punctuation() -> None:
+    rule = StripSmallOrgNames(small_org_names=["ST. MARY'S FRIENDS", "Age Aid"])
+    out = rule.apply(
+        {"natural_language_question": "Who funds St Mary\u2019s Friends? And Village Age Aids?"},
+        CONFIG,
+    )
+    assert out.payload["natural_language_question"] == (
+        "Who funds [redacted org]? And Village Age Aids?"
+    )

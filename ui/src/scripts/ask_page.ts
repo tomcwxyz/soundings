@@ -1,6 +1,6 @@
-      import { streamAsk } from "../lib/answer_stream";
+      import { errorText, streamAsk } from "../lib/answer_stream";
       import { rememberQuestion } from "../lib/ask_history";
-      import { marked } from "marked";
+      import { renderMarkdown } from "../lib/markdown";
       import type { ComparePlacesResponse } from "../lib/types";
 
       // Non-null assertion: the runtime `if (surface)` guard below still
@@ -64,14 +64,6 @@
             active.classList.remove("is-active");
             active.classList.add("is-done");
           }
-        }
-
-        function renderMarkdown(text: string): string {
-          // Full GitHub-flavoured markdown: headings, tables, blockquotes,
-          // ordered/unordered lists, bold/italic/code. `gfm` is on by default.
-          // `breaks` keeps single newlines as <br>, matching how the model
-          // tends to write. marked.parse is synchronous with no async tokens.
-          return marked.parse(text, { async: false, gfm: true, breaks: true }) as string;
         }
 
         // --- Block renderers -------------------------------------------------
@@ -582,17 +574,6 @@
 
         // map -----------------------------------------------------------------
 
-        let maplibreCssLoaded = false;
-        function ensureMaplibreCss() {
-          if (maplibreCssLoaded) return;
-          maplibreCssLoaded = true;
-          const link = document.createElement("link");
-          link.rel = "stylesheet";
-          link.href =
-            "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css";
-          document.head.appendChild(link);
-        }
-
         async function renderMapBlock(
           host: HTMLElement,
           block: { type: string; [k: string]: unknown },
@@ -610,7 +591,6 @@
             showBlockError(host, "Map block missing place_id.");
             return;
           }
-          ensureMaplibreCss();
           const container = document.createElement("div");
           container.className = "map-container";
           host.appendChild(container);
@@ -635,8 +615,10 @@
                 );
                 if (fc.features && fc.features.length > 0) return fc;
               }
+              // Every place of the same kind, this one included.
+              const placeType = mapPlaceId.split(":")[0]!;
               return getJSON<GeoJSON.FeatureCollection>(
-                `/v1/place/${encodeURIComponent(mapPlaceId)}/peers/geometry${q}`,
+                `/v1/geographies/${encodeURIComponent(placeType)}/geometry${q}&large=true`,
                 apiBase,
               );
             };
@@ -688,6 +670,7 @@
               renderChoroplethMap(container, fc, "value", {
                 label: prettyKey(indicatorKey),
                 indicatorKey,
+                selectedPlaceId: mapPlaceId,
                 tilesUrl: mapTilesUrl || undefined,
                 points,
               });
@@ -731,6 +714,7 @@
               renderChoroplethMap(container, fc, "value", {
                 label: prettyKey(indicatorKey),
                 indicatorKey,
+                selectedPlaceId: mapPlaceId,
                 tilesUrl: mapTilesUrl || undefined,
               });
             } else {
@@ -1363,12 +1347,12 @@
           footer.appendChild(sec);
         }
 
-        function renderError(message: string) {
+        function renderError(event: { message: string; code?: string }) {
           surface.innerHTML = "";
           const div = document.createElement("div");
           div.className = "answer-error";
           const p = document.createElement("p");
-          p.textContent = "Sorry — something went wrong: " + message;
+          p.textContent = errorText(event);
           div.appendChild(p);
           const retry = document.createElement("a");
           retry.href = window.location.pathname + window.location.search;
@@ -1415,6 +1399,7 @@
           input.placeholder = "Ask a follow-up…";
           input.autocomplete = "off";
           input.required = true;
+          input.maxLength = 1000;
           const btn = document.createElement("button");
           btn.type = "submit";
           btn.className = "follow-up-submit";
@@ -1458,10 +1443,10 @@
           // top-level renderer functions. Function declarations are immutable
           // bindings in TypeScript, and swapping them also made concurrent
           // rendering state unnecessarily fragile.
-          function renderFollowUpError(message: string) {
+          function renderFollowUpError(event: { message: string; code?: string }) {
             const div = document.createElement("div");
             div.className = "answer-error";
-            div.textContent = "Sorry — something went wrong: " + message;
+            div.textContent = errorText(event);
             aEl.appendChild(div);
           }
 
@@ -1489,13 +1474,13 @@
                 renderFollowUpForm();
                 break;
               case "error":
-                renderFollowUpError(event.message);
+                renderFollowUpError(event);
                 isStreaming = false;
                 renderFollowUpForm();
                 break;
             }
           }).catch((err) => {
-            renderFollowUpError(err instanceof Error ? err.message : String(err));
+            renderFollowUpError({ message: err instanceof Error ? err.message : String(err) });
             isStreaming = false;
             renderFollowUpForm();
           });
@@ -1529,11 +1514,11 @@
               renderFollowUpForm();
               break;
             case "error":
-              renderError(event.message);
+              renderError(event);
               break;
           }
         }).catch((err) => {
-          renderError(err instanceof Error ? err.message : String(err));
+          renderError({ message: err instanceof Error ? err.message : String(err) });
         });
         isStreaming = true;
       }

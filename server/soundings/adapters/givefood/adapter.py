@@ -186,6 +186,14 @@ class GiveFoodAdapter(PassthroughAdapter):
 
         return matched, fetched_at, stale
 
+    async def _has_boundary(self, place_id: str) -> bool:
+        async with self._engine.connect() as conn:
+            found = await conn.scalar(
+                text("SELECT geom IS NOT NULL FROM geography.place WHERE id = :pid"),
+                {"pid": place_id},
+            )
+        return bool(found)
+
     async def fetch_indicator(
         self, indicator_key: str, place_id: str, period: str | None
     ) -> IndicatorValue | None:
@@ -201,6 +209,8 @@ class GiveFoodAdapter(PassthroughAdapter):
             assert fetched_at is not None
             stale = bool(cached.get("stale", False))
         else:
+            if not await self._has_boundary(place_id):
+                return None  # nothing to count within, which is not the same as none
             within, fetched_at, stale = await self._locations_within(place_id)
             count = len(within)
             period_used = period or fetched_at.strftime("%Y-%m")

@@ -4,7 +4,7 @@
 
 Soundings is an open insight commons for understanding what is happening in places across the UK. It brings UK open data behind a common geography and indicator layer, exposes question-shaped tools over HTTP and MCP, and provides a natural-language interface that answers from those tools rather than from general model knowledge.
 
-Consented questions can also contribute to a public corpus, so the questions people ask about places become part of the shared learning infrastructure.
+Consented questions also build a public question bank, which shows the questions about places that are most common, matter most to people, or have no answer in open data.
 
 ## Status
 
@@ -24,13 +24,13 @@ On 29 August 2026 the repository went through a consolidation pass to restore a 
 - **HTTP + MCP** — the same underlying tools are available to the web application and compatible agent clients.
 - **Ask** — Claude tool-use orchestration over Soundings data with typed answer blocks, maps/charts and multi-turn follow-ups.
 - **Astro UI** — place pages, comparisons, maps, charts and the Ask interface.
-- **Question corpus** — consent-aware capture, sanitisation and publication tooling.
+- **Question bank** — consent-aware capture, sanitisation, grouping, ranking and monthly releases.
 
 ## Repository structure
 
 ```
 catalogue/   source + indicator definitions
-corpus/      published corpus material
+corpus/      published question bank releases
 docs/        specs, ADRs, plans and runbooks
 infra/       generic Docker/Caddy/database infrastructure
 server/      FastAPI, MCP, adapters, orchestration and tests

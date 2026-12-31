@@ -93,6 +93,26 @@ sources:
     mode: loader
     refresh_cadence: "0 3 1 1 *"
 
+  - id: ons.crime
+    label: ONS — Police recorded crime by council
+    publisher: Office for National Statistics
+    publisher_url: https://www.ons.gov.uk/
+    dataset_url: https://www.ons.gov.uk/peoplepopulationandcommunity/crimeandjustice/datasets/policeforceareadatatables
+    licence: OGL-UK-3.0
+    mode: loader
+    # Published quarterly, in the second half of January, April, July and October.
+    refresh_cadence: "0 4 1 2,5,8,11 *"
+
+  - id: ons.affordability
+    label: ONS — House price to earnings ratio
+    publisher: Office for National Statistics
+    publisher_url: https://www.ons.gov.uk/
+    dataset_url: https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/ratioofhousepricetoresidencebasedearningslowerquartileandmedian
+    licence: OGL-UK-3.0
+    mode: loader
+    # Published once a year, in the second half of March.
+    refresh_cadence: "0 4 1 4 *"
+
   - id: ons.mid_year_estimates
     label: ONS Mid-Year Population Estimates
     publisher: Office for National Statistics
@@ -104,13 +124,14 @@ sources:
     rate_limit: { rps: 2 }
 
   - id: mhclg.live_tables
-    label: MHCLG Live Tables
+    label: MHCLG — Statutory homelessness
     publisher: Ministry of Housing, Communities and Local Government
-    publisher_url: https://www.gov.uk/government/statistical-data-sets
-    dataset_url: https://www.gov.uk/government/statistical-data-sets
+    publisher_url: https://www.gov.uk/mhclg
+    dataset_url: https://www.gov.uk/government/statistical-data-sets/live-tables-on-homelessness
     licence: OGL-UK-3.0
     mode: loader
-    refresh_cadence: "0 4 * * 1"
+    # Published quarterly, about five months later, with corrections in between.
+    refresh_cadence: "0 4 5 * *"
 
   - id: dwp.statxplore
     label: DWP Stat-Xplore
@@ -123,13 +144,14 @@ sources:
     rate_limit: { rps: 2 }
 
   - id: ohid.fingertips
-    label: OHID Fingertips
+    label: OHID — Public health profiles (Fingertips)
     publisher: Office for Health Improvement and Disparities
     publisher_url: https://fingertips.phe.org.uk/
-    dataset_url: https://fingertips.phe.org.uk/api
+    dataset_url: https://fingertips.phe.org.uk/profile/public-health-outcomes-framework
     licence: OGL-UK-3.0
-    mode: passthrough
-    ttl_hours: 24
+    mode: loader
+    # Each measure is updated about once a year, at different times.
+    refresh_cadence: "0 5 6 * *"
     rate_limit: { rps: 4 }
 
   - id: dfe.explore
@@ -141,16 +163,6 @@ sources:
     mode: passthrough
     ttl_hours: 24
     rate_limit: { rps: 2 }
-
-  - id: police_uk
-    label: data.police.uk
-    publisher: Home Office
-    publisher_url: https://data.police.uk/
-    dataset_url: https://data.police.uk/docs/
-    licence: OGL-UK-3.0
-    mode: passthrough
-    ttl_hours: 24
-    rate_limit: { rps: 10 }
 
   - id: oscr
     label: Scottish Charity Register (OSCR)

@@ -1,7 +1,7 @@
 """ons.mid_year_estimates loader.
 
 For each `population.*` indicator with `source_id == "ons.mid_year_estimates"`,
-walks the supported geography levels, calls Nomis once per (level, place),
+walks the supported geography levels, calls Nomis for many places at once,
 and upserts the response into `data.indicator_value`.
 """
 
@@ -63,11 +63,22 @@ class OnsMidYearEstimatesLoader(LoaderAdapter):
         return [m for m in load_nomis_mapping(self._mapping_path) if m.source_id == self.source_id]
 
     async def _load_one(self, mapping: NomisMapping) -> int:
+        # Default "latest" mappings widen to a 10-year window so we can also
+        # write trend_point rows. Explicit periods (e.g. "2021") keep their
+        # single-year semantics.
+        configured = mapping.period or "latest"
+        time = TREND_WINDOW if configured == "latest" else configured
         rows_written = 0
         for place_type in mapping.geography_type_codes:
-            place_codes = await self._place_codes_for_type(place_type)
-            for place_code in place_codes:
-                obs = await self._fetch_observations(mapping, place_code)
+            async for obs in self._nomis.observations_by_batch(
+                await self._place_codes_for_type(place_type),
+                dataset_id=mapping.dataset_id,
+                measures=mapping.measures,
+                time=time,
+                **mapping.extra_params,
+            ):
+                if mapping.computation == "sum":
+                    obs = _sum_by_place_and_period(obs)
                 rows_written += await self._upsert_obs(mapping.indicator_key, place_type, obs)
                 await self._upsert_trend_points(mapping.indicator_key, place_type, obs)
         return rows_written
@@ -81,24 +92,6 @@ class OnsMidYearEstimatesLoader(LoaderAdapter):
                 params["filter"] = self._place_filter
             rows = (await conn.execute(text(sql), params)).all()
         return [r.code for r in rows]
-
-    async def _fetch_observations(
-        self, mapping: NomisMapping, place_code: str
-    ) -> list[dict[str, Any]]:
-        # Default "latest" mappings widen to a 10-year window so we can also
-        # write trend_point rows. Explicit periods (e.g. "2021") keep their
-        # single-year semantics.
-        configured = mapping.period or "latest"
-        time = TREND_WINDOW if configured == "latest" else configured
-        payload = await self._nomis.get_observations(
-            dataset_id=mapping.dataset_id,
-            geography=place_code,
-            measures=mapping.measures,
-            time=time,
-            **mapping.extra_params,
-        )
-        obs: list[dict[str, Any]] = payload.get("obs", [])
-        return obs
 
     async def _upsert_obs(
         self, indicator_key: str, place_type: str, obs: list[dict[str, Any]]
@@ -187,3 +180,21 @@ class OnsMidYearEstimatesLoader(LoaderAdapter):
                 },
             )
             await conn.execute(stmt)
+
+
+def _sum_by_place_and_period(obs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse one row per cell into one total per place and period.
+
+    A total with a missing cell would be too low, so that period is dropped.
+    """
+    groups: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+    for o in obs:
+        key = (o.get("geography", {}).get("geogcode"), o.get("time", {}).get("description"))
+        groups.setdefault(key, []).append(o)
+    out: list[dict[str, Any]] = []
+    for group in groups.values():
+        values = [o.get("obs_value", {}).get("value") for o in group]
+        if any(v is None for v in values):
+            continue
+        out.append({**group[0], "obs_value": {"value": sum(float(v) for v in values)}})
+    return out

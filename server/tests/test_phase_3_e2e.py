@@ -1,9 +1,7 @@
 """Phase 3 server-side e2e — compare + trend through the real registry.
 
 Per Phase 3 plan Task 42. Seeds three LTLAs with population.total values
-plus a Fingertips life-expectancy trend (via cache.source_cache so the
-Fingertips passthrough adapter serves from cache, no network needed),
-then exercises:
+plus a stored life-expectancy trend, then exercises:
 
 - POST /v1/tools/compare_places — three places, indicator population.total,
   basis=percentile → ranked response (rank 1 = highest, percentile 0/50/100).
@@ -15,7 +13,7 @@ AdapterRegistry — exactly what a real client sees.
 """
 
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
@@ -74,82 +72,23 @@ async def _seed_three_ltlas() -> None:
             )
 
 
-async def _seed_fingertips_le_cache(stockton_code: str) -> None:
-    """Inject a Fingertips group-data response into cache.source_cache so
-    the OhidFingertipsAdapter resolves health.life_expectancy.female from
-    the cache. Matches the cache_key shape in
-    `OhidFingertipsAdapter._fetch_group_page` and the record shape Fingertips
-    actually publishes (Sex / Age / Grouping / Data)."""
-    # Mapping defaults from catalogue/fingertips-mapping.yaml for
-    # health.life_expectancy.female (profile/group/area/sex/age IDs match).
-    profile_id = 19
-    group_id = 1000049
-    area_type_id = 501
-    parent_area_code = "E92000001"
-    sex_id = 2  # Female
-    age_id = 1  # All ages at birth
-    indicator_id = 90366
-    cache_key = f"fingertips:group:{profile_id}:{group_id}:{area_type_id}:{parent_area_code}"
-
-    records = [
-        {
-            "IID": indicator_id,
-            "Sex": {"Id": sex_id, "Name": "Female"},
-            "Age": {"Id": age_id, "Name": "All ages"},
-            "Grouping": [{"IndicatorId": indicator_id}],
-            "Data": [
+async def _seed_life_expectancy(code: str) -> None:
+    async with get_engine().begin() as conn:
+        for first, value in ((2019, 80.6), (2020, 80.9), (2021, 81.2)):
+            await conn.execute(
+                text(
+                    "INSERT INTO data.trend_point (place_id, indicator_key, period, value, "
+                    "revised, source_id, retrieved_at) VALUES (:pid, "
+                    "'health.life_expectancy.female', :period, :value, false, "
+                    "'ohid.fingertips', :ret)"
+                ),
                 {
-                    "IndicatorId": indicator_id,
-                    "AreaCode": stockton_code,
-                    "Year": 2021,
-                    "YearRange": 3,
-                    "Val": 80.6,
+                    "pid": f"ltla24:{code}",
+                    "period": f"{first}-01 to {first + 2}-12",
+                    "value": value,
+                    "ret": datetime.now(tz=UTC),
                 },
-                {
-                    "IndicatorId": indicator_id,
-                    "AreaCode": stockton_code,
-                    "Year": 2022,
-                    "YearRange": 3,
-                    "Val": 80.9,
-                },
-                {
-                    "IndicatorId": indicator_id,
-                    "AreaCode": stockton_code,
-                    "Year": 2023,
-                    "YearRange": 3,
-                    "Val": 81.2,
-                },
-            ],
-        },
-    ]
-
-    engine = get_engine()
-    now = datetime.now(tz=UTC)
-    expires = now + timedelta(hours=24)
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "INSERT INTO cache.source_cache "
-                "(source_id, cache_key, payload, retrieved_at, expires_at) "
-                "VALUES ('ohid.fingertips', :ck, CAST(:payload AS jsonb), :ret, :exp) "
-                "ON CONFLICT (source_id, cache_key) DO UPDATE SET "
-                "payload = EXCLUDED.payload, "
-                "retrieved_at = EXCLUDED.retrieved_at, "
-                "expires_at = EXCLUDED.expires_at"
-            ),
-            {
-                "ck": cache_key,
-                "payload": _json_dumps(records),
-                "ret": now,
-                "exp": expires,
-            },
-        )
-
-
-def _json_dumps(value: object) -> str:
-    import json
-
-    return json.dumps(value)
+            )
 
 
 async def test_compare_places_ranks_three_ltlas_by_population() -> None:
@@ -180,9 +119,9 @@ async def test_compare_places_ranks_three_ltlas_by_population() -> None:
     assert by_pid["ltla24:E06000001"]["percentile"] == pytest.approx(0.0)
 
 
-async def test_get_trend_via_fingertips_passthrough_serves_from_cache() -> None:
+async def test_get_trend_returns_stored_life_expectancy() -> None:
     await _seed_three_ltlas()
-    await _seed_fingertips_le_cache("E06000004")
+    await _seed_life_expectancy("E06000004")
 
     async with app.router.lifespan_context(app):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -201,7 +140,6 @@ async def test_get_trend_via_fingertips_passthrough_serves_from_cache() -> None:
     assert trend["unit"] == "years"
     assert trend["source"]["source_id"] == "ohid.fingertips"
     assert len(trend["points"]) == 3
-    # Fingertips period strings: single-year YYYY, multi-year "YYYY - YY" range.
     periods = [p["period"] for p in trend["points"]]
     assert periods == sorted(periods)
     values = [p["value"] for p in trend["points"]]

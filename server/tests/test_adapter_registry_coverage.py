@@ -16,7 +16,7 @@ from soundings.app import CATALOGUE_DIR, build_adapter_registry
 # Sources catalogued with indicators but not yet implemented (no loader/adapter
 # or live data). Their indicators are placeholders. Listed explicitly so the
 # test still catches *accidental* gaps while tolerating known-unimplemented ones.
-_KNOWN_UNIMPLEMENTED = {"mhclg.live_tables"}
+_KNOWN_UNIMPLEMENTED: set[str] = set()
 
 
 def test_every_indicator_source_has_a_registered_adapter() -> None:

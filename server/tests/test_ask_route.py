@@ -120,3 +120,29 @@ async def test_ask_returns_503_without_api_key() -> None:
         assert response.status_code == 503
     finally:
         settings.anthropic_api_key = original_key
+
+
+async def test_ask_tells_the_visitor_when_the_daily_budget_is_spent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from unittest.mock import MagicMock
+
+    from soundings.app import app
+    from soundings.ask import orchestrator
+    from soundings.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    monkeypatch.setattr(settings, "ask_daily_budget_usd", 0.0)
+    client = MagicMock()
+    monkeypatch.setattr(orchestrator, "get_anthropic_client", client)
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post("/v1/ask", json={"query": "A question nobody has asked"})
+            too_long = await ac.post("/v1/ask", json={"query": "x" * 1001})
+    events = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+    assert events[-1]["code"] == "daily_budget"
+    assert too_long.status_code == 422
+    client.assert_not_called()

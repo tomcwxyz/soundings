@@ -2,8 +2,8 @@
 
 APS is delivered via the same Nomis Open Data API used by Census and MYE,
 so this adapter reuses `NomisClient`. The new bit is mode: passthrough +
-quarterly time-series support. One upstream call per (dataset_id,
-measures, place_code) returns up to 20 quarterly periods (`time=
+quarterly time-series support. One upstream call per query
+and place returns up to 20 quarterly periods (`time=
 latestMINUS19-latest`); both fetch_indicator and fetch_trend serve from
 that cached series.
 
@@ -24,6 +24,7 @@ from soundings.adapters.nomis.client import NomisClient
 from soundings.adapters.nomis.mapping import NomisMapping, load_nomis_mapping
 from soundings.adapters.passthrough_base import PassthroughAdapter
 from soundings.contracts.indicator_value import IndicatorValue
+from soundings.contracts.temporal import period_in_window, period_sort_key
 from soundings.contracts.trend import Trend, TrendPoint
 
 SOURCE_ID = "ons.aps"
@@ -71,7 +72,7 @@ class OnsApsAdapter(PassthroughAdapter):
                 return None
             chosen = matched[0]
         else:
-            chosen = max(points, key=lambda p: p["period"])
+            chosen = max(points, key=lambda p: period_sort_key(p["period"]))
         source_ref = await self._build_source_ref(
             retrieved_at=datetime.now(tz=UTC), cache_status="cached"
         )
@@ -79,7 +80,7 @@ class OnsApsAdapter(PassthroughAdapter):
             place_id=place_id,
             indicator=indicator_key,
             value=chosen["value"],
-            unit=DEFAULT_UNIT,
+            unit=mapping.unit or DEFAULT_UNIT,
             period=chosen["period"],
             source=source_ref,
             confidence="official",
@@ -98,8 +99,8 @@ class OnsApsAdapter(PassthroughAdapter):
         points = await self._fetch_points(mapping, place_id)
         in_window = [
             TrendPoint(period=p["period"], value=p["value"])
-            for p in sorted(points, key=lambda r: r["period"])
-            if _within_window(p["period"], period_from, period_to)
+            for p in sorted(points, key=lambda r: period_sort_key(r["period"]))
+            if period_in_window(p["period"], period_from, period_to)
         ]
         if not in_window:
             return None
@@ -109,7 +110,7 @@ class OnsApsAdapter(PassthroughAdapter):
         return Trend(
             place_id=place_id,
             indicator=indicator_key,
-            unit=DEFAULT_UNIT,
+            unit=mapping.unit or DEFAULT_UNIT,
             points=in_window,
             source=source_ref,
         )
@@ -119,7 +120,9 @@ class OnsApsAdapter(PassthroughAdapter):
         if place_type not in mapping.geography_type_codes:
             return []
 
-        cache_key = f"aps:{mapping.dataset_id}:{mapping.measures or 'na'}:{place_code}"
+        # Several indicators can share a dataset and differ only in these params.
+        params = ",".join(f"{k}={v}" for k, v in sorted(mapping.extra_params.items()))
+        cache_key = f"aps:{mapping.dataset_id}:{mapping.measures or 'na'}:{params}:{place_code}"
         cached = await self._cache.get(self.source_id, cache_key)
         if cached is not None and isinstance(cached, list):
             return cached
@@ -165,11 +168,3 @@ def _materialise_points(payload: dict[str, Any], mapping: NomisMapping) -> list[
             value *= mapping.value_scale
         out.append({"period": str(period), "value": value})
     return out
-
-
-def _within_window(period: str, frm: str | None, to: str | None) -> bool:
-    if frm is not None and period < frm:
-        return False
-    if to is not None and period > to:
-        return False
-    return True

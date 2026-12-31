@@ -11,11 +11,11 @@ def test_default_config_path_resolves_to_repo_catalogue() -> None:
     assert DEFAULT_CONFIG_PATH.exists(), f"sanitisation.yaml missing at {DEFAULT_CONFIG_PATH}"
 
 
-def test_load_sanitisation_config_yields_v1_with_all_thresholds() -> None:
+def test_load_sanitisation_config_yields_v2_with_all_thresholds() -> None:
     config = load_sanitisation_config()
 
     assert isinstance(config, SanitisationConfig)
-    assert config.version == "v1"
+    assert config.version == "v2"
     assert config.small_org.income_threshold_gbp == 100_000
     assert config.asker_purpose.max_chars == 280
     assert config.asker_purpose.rate_limit.full_consent_per_session_per_hour == 60

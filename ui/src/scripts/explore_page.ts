@@ -4,6 +4,9 @@
 // provision-layer changes so camera position, selection and map interaction do
 // not reset on every control change.
 
+import { describePeriod } from "../lib/figures";
+import type { TemporalExtent } from "../lib/types";
+
 interface ExploreIndicator {
   key: string;
   label: string;
@@ -14,6 +17,8 @@ interface IndicatorResult {
   indicator: string;
   value: number | null;
   unit?: string | null;
+  period?: string | null;
+  temporal?: TemporalExtent | null;
 }
 
 interface ContainingPlace {
@@ -29,22 +34,12 @@ interface ContainingPlacesResponse {
 type InteractiveMapInstance = import("../lib/interactive-map").InteractiveMap;
 
 const LEVEL_LABELS: Record<string, string> = {
-  lsoa21: "Neighbourhood (LSOA)",
-  ltla24: "Local authority",
-  utla24: "Upper-tier authority",
-  region: "Region",
+  lsoa21: "neighbourhoods",
+  ltla24: "councils",
+  utla24: "county and unitary councils",
+  region: "regions",
 };
 const LEVEL_ORDER = ["ltla24", "utla24", "region", "lsoa21"];
-
-let maplibreCssLoaded = false;
-function ensureMaplibreCss(): void {
-  if (maplibreCssLoaded) return;
-  maplibreCssLoaded = true;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css";
-  document.head.appendChild(link);
-}
 
 function init(): void {
   const surface = document.getElementById("explore-map");
@@ -125,7 +120,7 @@ function init(): void {
   function resetPanel(): void {
     if (!panel) return;
     panel.innerHTML =
-      '<p class="explore-panel-empty text-muted text-small">Click an area on the map to see its details.</p>';
+      '<p class="explore-panel-empty text-muted text-small">Select an area on the map to see its details.</p>';
     renderComparisonSummary();
   }
 
@@ -197,8 +192,7 @@ function init(): void {
         "/compare?places=" +
         encodeURIComponent(comparisonIds().join(",")) +
         "&indicators=" +
-        encodeURIComponent(indicatorSel!.value) +
-        "&basis=absolute";
+        encodeURIComponent(indicatorSel!.value);
       compare.textContent = "Compare selected →";
       actions.appendChild(compare);
 
@@ -239,7 +233,6 @@ function init(): void {
 
   async function getMap(): Promise<InteractiveMapInstance> {
     if (!mapPromise) {
-      ensureMaplibreCss();
       mapPromise = import("../lib/interactive-map").then(
         ({ InteractiveMap }) =>
           new InteractiveMap(mapSurface, {
@@ -320,12 +313,17 @@ function init(): void {
         : Promise.resolve(null),
     ]);
 
+    const { describeValue } = await import("../lib/map-renderer");
     const rows = results
       .filter((result) => typeof result.value === "number")
       .map(
         (result) =>
           `<div class="panel-row"><span class="panel-label">${esc(labelFor(result.indicator))}</span>` +
-          `<span>${(result.value as number).toLocaleString("en-GB")}${result.unit ? " " + esc(result.unit) : ""}</span></div>`,
+          `<span class="panel-value">${esc(describeValue(result.value, result.unit ?? ""))}` +
+          (result.period
+            ? `<small>${esc(describePeriod(result.period, result.temporal))}</small>`
+            : "") +
+          `</span></div>`,
       )
       .join("");
 
@@ -445,7 +443,7 @@ function init(): void {
     if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
     return {
       featureCollection: (await res.json()) as GeoJSON.FeatureCollection,
-      contextLabel: `${LEVEL_LABELS[level] ?? level} areas`,
+      contextLabel: LEVEL_LABELS[level] ?? "places",
       contextKey: `national:${level}`,
     };
   }
@@ -472,9 +470,13 @@ function init(): void {
     }
   }
 
+  let latestRender = 0;
+
   async function render(): Promise<void> {
     const key = indicatorSel!.value;
     if (!key) return;
+    // A slower, earlier request mustn't replace the map chosen since.
+    const thisRender = ++latestRender;
 
     if (backBtn) backBtn.hidden = !drillPlaceId;
     syncOverlayControls();
@@ -488,7 +490,7 @@ function init(): void {
         fetchProvision(),
       ]);
     } catch (error) {
-      if (status) {
+      if (status && thisRender === latestRender) {
         status.textContent =
           "Could not load map: " +
           (error instanceof Error ? error.message : String(error));
@@ -497,6 +499,7 @@ function init(): void {
     }
 
     const map = await getMap();
+    if (thisRender !== latestRender) return;
     const shouldFit = currentContextKey !== choropleth.contextKey;
 
     await map.setChoropleth({
@@ -511,9 +514,11 @@ function init(): void {
     map.setComparisonPlaceIds(comparisonIds());
     await map.setAmenityPoints(provision.points);
 
-    const n = (choropleth.featureCollection.features ?? []).filter(
-      (feature) => typeof feature.properties?.value === "number",
-    ).length;
+    if (thisRender !== latestRender) return;
+
+    const areas = choropleth.featureCollection.features ?? [];
+    const n = areas.filter((feature) => typeof feature.properties?.value === "number").length;
+    const gaps = areas.length - n;
     const overlayKeys = selectedOverlayKeys();
     const pointCount = provision.points?.features.length ?? 0;
     const overlayStatus =
@@ -539,7 +544,9 @@ function init(): void {
 
     if (status) {
       status.textContent =
-        `${n} ${choropleth.contextLabel} with data${overlayStatus}${ageNote} · click an area for details`;
+        `${n.toLocaleString("en-GB")} ${choropleth.contextLabel} with a figure` +
+        (gaps > 0 ? `, ${gaps.toLocaleString("en-GB")} without` : "") +
+        `${overlayStatus}${ageNote} · select an area for details`;
     }
   }
 

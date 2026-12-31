@@ -23,7 +23,6 @@ from soundings.publication.snapshot import PublishableRecord
 CSV_COLUMN_ORDER: tuple[str, ...] = (
     "id",
     "timestamp",
-    "session_id",
     "consent_version",
     "capture_level",
     "tool_called",
@@ -58,7 +57,6 @@ def _csv_row(record: PublishableRecord) -> list[Any]:
     return [
         str(record.id),
         record.timestamp.isoformat(),
-        str(record.session_id),
         record.consent_version,
         record.capture_level,
         record.tool_called,

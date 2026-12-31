@@ -35,8 +35,12 @@ class NomisMapping(BaseModel):
     #   "sum_codes"   — sum obs_values for the dimension codes listed in
     #                   sum_codes. No extra_params filter needed; the loader
     #                   fetches all cells and picks the specified ones.
+    #   "sum"         — add up every returned cell (e.g. single years of age).
+    #                   Skipped for a period with any cell missing.
     computation: str | None = None
     sum_codes: list[str] | None = None
+    # Unit reported by passthrough adapters; loaders read it from the catalogue.
+    unit: str | None = None
 
 
 def load_nomis_mapping(path: Path) -> list[NomisMapping]:

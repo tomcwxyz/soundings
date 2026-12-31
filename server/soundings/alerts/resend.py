@@ -40,7 +40,7 @@ def send_alert(
         return
 
     payload = {
-        "from": _FROM_ADDRESS,
+        "from": os.environ.get("SOUNDINGS_EMAIL_FROM") or _FROM_ADDRESS,
         "to": [to_addr],
         "subject": f"[soundings] {subject}",
         "text": f"source: {source}\n\n{body}",

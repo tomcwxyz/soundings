@@ -1,0 +1,157 @@
+---
+import { barWidth, type ComparedFigure } from "../lib/compare";
+
+interface Props {
+  figures: ComparedFigure[];
+}
+
+const { figures } = Astro.props;
+---
+
+{figures.length > 0 && (
+  <div class="figures">
+    {figures.map((f) => (
+      <article>
+        <h3>{f.label}</h3>
+        {f.description && <p class="muted">{f.description}</p>}
+        <dl>
+          {f.rows.map((row) => (
+            <div class="row">
+              <dt>{row.place.name}</dt>
+              <dd>
+                <span class="track" aria-hidden="true">
+                  <span class="bar" style={`width: ${barWidth(row.value, f)}%`} />
+                </span>
+                <span class="words">
+                  <strong class:list={{ none: row.value === null }}>{row.figure}</strong>
+                  {row.after && ` ${row.after}`}
+                  {[row.total, row.rank, f.period ? null : row.period]
+                    .filter(Boolean)
+                    .map((extra) => <span class="muted"> · {extra}</span>)}
+                </span>
+              </dd>
+            </div>
+          ))}
+          {f.typical && (
+            <div class="row typical">
+              <dt>{f.typical.label}</dt>
+              <dd>
+                <span class="track" aria-hidden="true">
+                  <span class="bar" style={`width: ${barWidth(f.typical.value, f)}%`} />
+                </span>
+                <span class="words">{f.typical.figure}</span>
+              </dd>
+            </div>
+          )}
+        </dl>
+        {!f.period && (
+          <p class="warning">These figures are for different periods, so compare them with care.</p>
+        )}
+        <p class="origin">
+          {f.period && `${f.period} · `}
+          <a href={f.source.dataset_url || f.source.publisher_url} target="_blank" rel="noopener">
+            {f.source.source_label}
+          </a>
+        </p>
+        {f.notes.length > 0 && (
+          <details>
+            <summary>Things to know</summary>
+            <ul>{f.notes.map((note) => <li>{note}</li>)}</ul>
+          </details>
+        )}
+      </article>
+    ))}
+  </div>
+)}
+
+<style>
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+    gap: var(--space-md);
+    margin-bottom: var(--space-md);
+  }
+  article {
+    min-width: 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
+  h3 {
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+  p {
+    margin: var(--space-xs) 0 0;
+    font-size: var(--font-size-sm);
+  }
+  dl {
+    margin: var(--space-md) 0 0;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 7.5rem 1fr;
+    gap: var(--space-md);
+    padding: var(--space-xs) 0;
+  }
+  dt {
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+    font-weight: var(--font-weight-medium);
+  }
+  dd {
+    margin: 0;
+    min-width: 0;
+  }
+  .track {
+    display: block;
+    height: 0.6rem;
+    margin-top: 0.4rem;
+  }
+  .bar {
+    display: block;
+    height: 100%;
+    background: var(--color-accent);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  }
+  .words {
+    font-size: var(--font-size-sm);
+  }
+  .words strong {
+    font-size: var(--font-size-base);
+  }
+  .none,
+  .typical,
+  .muted {
+    color: var(--color-muted);
+    font-weight: var(--font-weight-normal);
+  }
+  .typical .bar {
+    background: var(--color-muted);
+    opacity: 0.45;
+  }
+  .warning {
+    color: #92400e;
+  }
+  .origin,
+  details {
+    margin-top: var(--space-sm);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+  summary {
+    cursor: pointer;
+  }
+  ul {
+    margin: var(--space-sm) 0 0;
+    padding-left: var(--space-md);
+  }
+  @media (max-width: 36rem) {
+    .row {
+      grid-template-columns: 1fr;
+      gap: 0;
+      padding: var(--space-sm) 0;
+    }
+  }
+</style>

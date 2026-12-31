@@ -175,8 +175,20 @@ AnswerBlock = Annotated[
 ]
 
 
+# Whether the data could answer the question. Recorded in the question bank, where
+# "no" and "partly" show what people need to know but no open data covers.
+Answered = Literal["yes", "partly", "no"]
+
+
 class ComposeAnswerArgs(BaseModel):
     blocks: list[AnswerBlock]
+    answered: Answered | None = Field(
+        default=None,
+        description=(
+            "Did Soundings data answer what was asked? 'yes', 'partly' if an important "
+            "part had no data, or 'no' if there was nothing relevant to show."
+        ),
+    )
 
     @model_validator(mode="after")
     def _enforce_caps(self) -> "ComposeAnswerArgs":

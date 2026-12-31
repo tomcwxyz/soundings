@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from soundings.app import app
 from soundings.db.engine import get_engine
+from soundings.loader.run import build_source_registry
 
 pytestmark = pytest.mark.integration
 
@@ -50,7 +51,7 @@ async def _seed_recent_loader_runs() -> None:
         )
 
 
-async def test_healthz_reports_configuration_gap_even_when_loaders_are_fresh() -> None:
+async def test_healthz_is_ok_when_every_loader_is_fresh() -> None:
     # Clean any stuck pending records left by other integration tests.
     engine = get_engine()
     async with engine.begin() as conn:
@@ -64,10 +65,10 @@ async def test_healthz_reports_configuration_gap_even_when_loaders_are_fresh() -
     body = response.json()
     assert body["checks"]["postgres"] == "ok"
     assert body["checks"]["catalogue"] == "ok"
-    assert body["checks"]["loader_runs"] == "unavailable: mhclg.live_tables"
+    assert body["checks"]["loader_runs"] == "ok"
     assert body["checks"]["grant_index"] == "ok"
     assert body["checks"]["capture"] == "ok"
-    assert body["status"] == "degraded"
+    assert body["status"] == "ok"
 
 
 async def test_healthz_distinguishes_missing_import_history() -> None:
@@ -146,8 +147,15 @@ async def test_healthz_degrades_when_capture_backlog_is_large() -> None:
         await conn.execute(text("DELETE FROM corpus.question_record"))
 
 
-async def test_freshness_separates_unknown_history_from_stale_and_failed() -> None:
+async def test_freshness_separates_unknown_history_from_stale_and_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from soundings.http import health
     from soundings.http.health import _loader_freshness_issues
+
+    registry = build_source_registry(get_engine())
+    del registry["mhclg.live_tables"]  # a source in the catalogue with no loader
+    monkeypatch.setattr(health, "build_source_registry", lambda _engine: registry)
 
     async with app.router.lifespan_context(app):
         engine = get_engine()

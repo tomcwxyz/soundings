@@ -168,3 +168,57 @@ async def test_worker_failure_leaves_record_pending_and_fires_alert() -> None:
     assert row.review_status == "pending"
     assert len(alert_calls) == 1
     assert "sanitiser" in alert_calls[0].lower()
+
+
+async def test_worker_names_places_and_lifts_neighbourhoods_to_their_council() -> None:
+    record_id = uuid.uuid4()
+    await _seed_pending(
+        record_id,
+        {
+            "capture_level": "full",
+            "tool_inputs": {},
+            "geography_referenced": [
+                {"id": "lsoa21:QB1", "type": "lsoa21"},
+                {"id": "lsoa21:QB-orphan", "type": "lsoa21"},
+                {"id": "ltla24:QB1", "type": "ltla24"},
+            ],
+        },
+    )
+    engine = get_engine()
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO geography.place (id, type, code, name) VALUES "
+                "('ltla24:QB1', 'ltla24', 'QB1', 'Testham'), "
+                "('lsoa21:QB1', 'lsoa21', 'QB1L', 'Testham 001A'), "
+                "('lsoa21:QB-orphan', 'lsoa21', 'QBO', 'Lost 001A')"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO geography.place_hierarchy (child_id, parent_id) "
+                "VALUES ('lsoa21:QB1', 'ltla24:QB1')"
+            )
+        )
+    try:
+        worker = SanitiserWorker(engine, SanitisationPipeline(rules=[]), CONFIG)
+        await worker.sanitise(record_id)
+        async with engine.connect() as conn:
+            places = (
+                await conn.execute(
+                    text("SELECT geography_referenced FROM corpus.question_record WHERE id = :id"),
+                    {"id": record_id},
+                )
+            ).scalar_one()
+        assert places == [{"id": "ltla24:QB1", "type": "ltla24", "name": "Testham"}]
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM geography.place_hierarchy WHERE child_id = 'lsoa21:QB1'")
+            )
+            await conn.execute(
+                text(
+                    "DELETE FROM geography.place WHERE id IN "
+                    "('ltla24:QB1', 'lsoa21:QB1', 'lsoa21:QB-orphan')"
+                )
+            )

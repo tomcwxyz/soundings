@@ -1,0 +1,162 @@
+---
+import Base from "../layouts/Base.astro";
+import { connectionAddress } from "../lib/connect";
+import { siteOrigin } from "../lib/site";
+
+const publicApiBase = process.env.SOUNDINGS_PUBLIC_API_BASE ?? "";
+// Only a starting point: the browser knows the site's address for certain.
+const origin = publicApiBase || siteOrigin(Astro.url.origin);
+
+// Must match "v1.0-connected" in server/soundings/capture/consent.py. If the
+// meaning changes, give it a new version there.
+const choices = [
+  {
+    level: "none",
+    name: "Nothing",
+    detail: "Nothing is recorded. Soundings works just the same.",
+  },
+  {
+    level: "minimal",
+    name: "What was looked up",
+    detail: "Which places and figures your AI tool looked up. Never your question.",
+  },
+  {
+    level: "full",
+    name: "My questions",
+    detail:
+      "Your AI tool passes on each question, in a sentence, and whether the data answered it. The question is published after names, postcodes and small organisations are removed.",
+  },
+];
+---
+
+<Base title="Connect your AI tool">
+  <header>
+    <h1>Connect your AI tool</h1>
+    <p class="lead">
+      Use Soundings from the AI tool you already have. It can then look up
+      places, figures and local organisations here, and tell you where each
+      figure comes from.
+    </p>
+  </header>
+
+  <form id="connect-form" data-api-base={publicApiBase}>
+    <fieldset>
+      <legend>1. Choose what to share with the public question bank</legend>
+      <p class="text-muted">
+        The <a href="/question-bank">question bank</a> shows what people most
+        need to know about their places, and what open data can't answer. The
+        rest of your conversation is never sent to Soundings.
+      </p>
+      {choices.map((choice) => (
+        <label class="choice">
+          <input
+            type="radio"
+            name="share"
+            value={choice.level}
+            checked={choice.level === "none"}
+            disabled={choice.level !== "none"}
+          />
+          <span>
+            <strong>{choice.name}</strong>
+            <span class="detail">{choice.detail}</span>
+          </span>
+        </label>
+      ))}
+      <noscript><p>To share, turn on JavaScript, which makes your address.</p></noscript>
+    </fieldset>
+
+    <label class="step" for="connect-address">2. Copy your address</label>
+    <div class="address">
+      <input
+        type="text"
+        id="connect-address"
+        readonly
+        value={connectionAddress(origin, "none", "")}
+      />
+      <button type="button" id="connect-copy" hidden>Copy</button>
+    </div>
+    <p id="connect-status" role="status" class="text-small"></p>
+    <p id="connect-personal" hidden>
+      This address is yours. It holds your choice and a random ID, so that you
+      count as one person. The ID is never published. Don't pass the address on:
+      colleagues should make their own.
+    </p>
+  </form>
+
+  <section>
+    <h2 class="step">3. Add it to your AI tool</h2>
+    <p>
+      Look in its settings for connectors, integrations or MCP servers, and add a
+      new one with this address. It needs no account or password. Not every AI
+      tool or plan allows this.
+    </p>
+  </section>
+
+  <section>
+    <h2 class="step">Changing your mind</h2>
+    <p>
+      Make a new address here, and use it in place of the old one. To stop
+      sharing, choose “Nothing”. This is separate from the choice you make for
+      questions asked on this site. <a href="/about">How sharing works</a>
+    </p>
+  </section>
+</Base>
+
+<script>
+  import "../scripts/connect_page";
+</script>
+
+<style>
+  .lead {
+    font-size: var(--font-size-lg);
+    color: var(--color-text-light);
+  }
+  fieldset {
+    margin: 0 0 var(--space-lg);
+    padding: 0;
+    border: 0;
+  }
+  legend,
+  .step {
+    display: block;
+    margin: 0 0 var(--space-sm);
+    padding: 0;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+  .choice {
+    display: flex;
+    gap: var(--space-md);
+    align-items: flex-start;
+    padding: var(--space-md);
+    margin-bottom: var(--space-sm);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .choice:has(input:checked) {
+    border-color: var(--color-accent);
+  }
+  .choice input {
+    margin-top: 0.35em;
+    accent-color: var(--color-accent);
+  }
+  .detail {
+    display: block;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-light);
+  }
+  .address {
+    display: flex;
+    gap: var(--space-sm);
+  }
+  #connect-status {
+    min-height: 1.5em;
+    margin: var(--space-xs) 0;
+  }
+  section {
+    margin-top: var(--space-lg);
+  }
+</style>

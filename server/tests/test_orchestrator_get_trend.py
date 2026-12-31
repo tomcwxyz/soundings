@@ -350,3 +350,22 @@ async def test_level_violation_returns_caveat_not_trend() -> None:
     assert result.trend is None
     assert result.partial is True
     assert any("NOT_AVAILABLE" in c or "available_at" in c.lower() for c in result.caveats)
+
+
+async def test_a_source_without_a_series_gives_no_trend_instead_of_failing() -> None:
+    source = "test.trend.passthrough"
+    indicator = "test.trend.passthrough_metric"
+    await _seed_catalogue(source_id=source, mode="passthrough", indicator_key=indicator)
+
+    class _CurrentOnly(_PassthroughStubAdapter):
+        async def fetch_trend(self, *args: Any, **kwargs: Any) -> Trend | None:
+            raise NotImplementedError("does not publish time series")
+
+    registry = AdapterRegistry(get_engine())
+    registry.register(source, _CurrentOnly)
+    result = await IndicatorOrchestrator(get_engine(), registry).get_trend(
+        indicator_key=indicator, place_id="ltla24:E06000004"
+    )
+
+    assert result.trend is None
+    assert result.partial is True

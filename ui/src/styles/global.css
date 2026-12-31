@@ -106,6 +106,7 @@ input, select, textarea, button {
 
 input[type="text"],
 input[type="search"],
+input[type="email"],
 select,
 textarea {
   width: 100%;
@@ -119,6 +120,7 @@ textarea {
 
 input[type="text"]:focus,
 input[type="search"]:focus,
+input[type="email"]:focus,
 select:focus,
 textarea:focus {
   outline: none;
@@ -254,6 +256,11 @@ th {
   border: 0;
 }
 
+
+/* Buttons and grids set their own display, which would otherwise win. */
+[hidden] {
+  display: none !important;
+}
 
 /* Shared map UI */
 .map-container {

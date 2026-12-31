@@ -1,11 +1,11 @@
-"""publish-corpus CLI.
+"""Publish a question bank release.
 
 Pulls publishable records from `corpus.question_record`, writes the
 three artefacts to `output_dir`, and optionally creates a local
-`corpus-YYYY-MM` git tag for reproducibility. Pushing that tag is left
+`question-bank-YYYY-MM` git tag for reproducibility. Pushing that tag is left
 to the operator (global rule: don't push without confirmation).
 
-Run with `python -m soundings.publication.cli` or `make publish-corpus`.
+Run with `python -m soundings.publication.cli` or `make publish-question-bank`.
 """
 
 import argparse
@@ -48,7 +48,7 @@ async def publish(
     create_git_tag: bool = True,
     git_cwd: Path | None = None,
 ) -> PublishSummary:
-    """Materialise the monthly corpus artefacts.
+    """Materialise the monthly question bank release.
 
     `period_end` is the exclusive upper bound on `timestamp`. For a
     monthly publish, pass the first day of the following month.
@@ -59,8 +59,8 @@ async def publish(
     try:
         records = await select_publishable(engine, period_end=period_end)
 
-        csv_path = output_dir / f"corpus-{period}.csv.gz"
-        jsonl_path = output_dir / f"corpus-{period}.jsonl.gz"
+        csv_path = output_dir / f"question-bank-{period}.csv.gz"
+        jsonl_path = output_dir / f"question-bank-{period}.jsonl.gz"
 
         write_csv(records, csv_path)
         write_jsonl(records, jsonl_path)
@@ -80,7 +80,7 @@ async def publish(
 
         tag_created = False
         if create_git_tag:
-            tag_created = _create_tag_idempotent(f"corpus-{period}", cwd=git_cwd)
+            tag_created = _create_tag_idempotent(f"question-bank-{period}", cwd=git_cwd)
 
         return PublishSummary(
             output_dir=output_dir,

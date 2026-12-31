@@ -1,4 +1,4 @@
-.PHONY: help install install-spacy lint type test test-integration test-live test-db-create migrate seed seed-light up down logs decrypt-env publish-corpus refresh-grants restart-runtime
+.PHONY: help install install-spacy lint type test test-integration test-live test-db-create migrate seed seed-light up down logs decrypt-env publish-question-bank publish-corpus refresh-grants restart-runtime
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## ' Makefile | awk 'BEGIN{FS=":.*?## "} {printf "  %-18s %s\n", $$1, $$2}'
@@ -71,7 +71,9 @@ decrypt-env:  ## Decrypt an encrypted instance env from the sibling soundings-op
 # PERIOD defaults to last month if not provided. OUT defaults to ./corpus/.
 PERIOD ?=
 OUT    ?= corpus
-publish-corpus:  ## Materialise the monthly corpus into $(OUT)/ and create a local git tag
+publish-question-bank:  ## Write the monthly question bank release into $(OUT)/ and create a local git tag
 	cd server && uv run python -m soundings.publication.cli \
 	  $(if $(PERIOD),--period $(PERIOD)) \
 	  --out ../$(OUT)
+
+publish-corpus: publish-question-bank  ## Old name for publish-question-bank

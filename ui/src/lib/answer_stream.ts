@@ -33,7 +33,7 @@ export type AskEvent =
   | { type: "block"; block: AnswerBlock }
   | { type: "sources"; sources: SourceRef[] }
   | { type: "done" }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string; code?: string };
 
 /**
  * Parse a raw SSE payload into a list of AskEvents.
@@ -79,11 +79,22 @@ export function parseSSEStream(raw: string): AskEvent[] {
     } else if (t === "done") {
       events.push({ type: "done" });
     } else if (t === "error" && typeof evt.message === "string") {
-      events.push({ type: "error", message: evt.message });
+      events.push(
+        typeof evt.code === "string"
+          ? { type: "error", message: evt.message, code: evt.code }
+          : { type: "error", message: evt.message },
+      );
     }
     // Unknown event types are silently skipped.
   }
   return events;
+}
+
+/** What to tell the person. Limits have a code and a message written for them. */
+export function errorText(event: { message: string; code?: string }): string {
+  return event.code
+    ? event.message
+    : "Sorry — something went wrong: " + event.message;
 }
 
 /**

@@ -15,8 +15,8 @@ def _make_gzipped_file(path: Path, content: str) -> None:
 
 
 def test_manifest_records_file_sha256_and_size(tmp_path: Path) -> None:
-    csv_path = tmp_path / "corpus-2026-05.csv.gz"
-    jsonl_path = tmp_path / "corpus-2026-05.jsonl.gz"
+    csv_path = tmp_path / "question-bank-2026-05.csv.gz"
+    jsonl_path = tmp_path / "question-bank-2026-05.jsonl.gz"
     _make_gzipped_file(csv_path, "id,timestamp\n1,2026-05-01T00:00:00\n")
     _make_gzipped_file(jsonl_path, '{"id":"1"}\n')
 
@@ -43,7 +43,7 @@ def test_manifest_records_file_sha256_and_size(tmp_path: Path) -> None:
 
 
 def test_manifest_files_use_basename_not_full_path(tmp_path: Path) -> None:
-    csv_path = tmp_path / "corpus-2026-05.csv.gz"
+    csv_path = tmp_path / "question-bank-2026-05.csv.gz"
     _make_gzipped_file(csv_path, "x")
 
     manifest_path = write_manifest(
@@ -56,12 +56,12 @@ def test_manifest_files_use_basename_not_full_path(tmp_path: Path) -> None:
     )
     manifest = json.loads(manifest_path.read_text())
     # No absolute paths inside the manifest — keeps it portable.
-    assert manifest["files"][0]["name"] == "corpus-2026-05.csv.gz"
+    assert manifest["files"][0]["name"] == "question-bank-2026-05.csv.gz"
     assert "/" not in manifest["files"][0]["name"]
 
 
 def test_manifest_is_deterministic(tmp_path: Path) -> None:
-    csv_path = tmp_path / "corpus-2026-05.csv.gz"
+    csv_path = tmp_path / "question-bank-2026-05.csv.gz"
     _make_gzipped_file(csv_path, "hello world")
     common_args = {
         "files": [csv_path],

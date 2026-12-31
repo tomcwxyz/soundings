@@ -1,5 +1,6 @@
 """Integration tests for replay_pending."""
 
+import argparse
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -8,7 +9,7 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
-from soundings.capture.replay import replay_pending
+from soundings.capture.replay import _cli_main, replay_pending
 from soundings.capture.sanitisation.config import load_sanitisation_config
 from soundings.capture.sanitisation.direct_identifiers import StripDirectIdentifiers
 from soundings.capture.sanitisation.pipeline import SanitisationPipeline
@@ -197,6 +198,32 @@ async def test_replay_skips_records_without_raw_record() -> None:
     count = await replay_pending(engine, TrackingWorker())  # type: ignore[arg-type]
     assert count == 0
     assert seen == []
+
+
+async def test_replay_command_redacts_names_before_clearing() -> None:
+    pytest.importorskip("en_core_web_sm")
+    [record_id] = await _seed_pending_records(1, timestamp=datetime.now(tz=UTC))
+    engine = get_engine()
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE corpus.raw_record SET raw_payload = CAST(:p AS JSONB) WHERE id = :id"),
+            {
+                "id": record_id,
+                "p": '{"capture_level": "full", "natural_language_question": '
+                '"My neighbour Margaret Thornton needs debt advice"}',
+            },
+        )
+
+    await _cli_main(argparse.Namespace(since=None, max_concurrent=1))
+
+    async with engine.connect() as conn:
+        question = (
+            await conn.execute(
+                text("SELECT natural_language_question FROM corpus.question_record WHERE id = :id"),
+                {"id": record_id},
+            )
+        ).scalar_one()
+    assert question == "My neighbour [redacted name] needs debt advice"
 
 
 async def _placeholder(_payload: Any) -> Any:

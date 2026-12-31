@@ -37,6 +37,8 @@ from typing import Any
 
 import httpx
 
+from soundings.contribute.contact import email_hash, website_domain
+
 # Some CC fields (notably `charity_activities`, the free-text
 # description) exceed Python's default 128KB csv.field_size_limit.
 # 16MB is comfortably above any plausible single-field size.
@@ -113,6 +115,9 @@ class CharityCommissionBulkClient:
                         "latest_income": _coerce_float(row.get("latest_income")),
                         "date_of_registration": _blank_to_none(row.get("date_of_registration")),
                         "date_of_removal": _blank_to_none(row.get("date_of_removal")),
+                        # Used to check people signing in to contribute.
+                        "contact_email_sha256": email_hash(row.get("charity_contact_email")),
+                        "website_domain": website_domain(row.get("charity_contact_web")),
                     }
         finally:
             if self._owns_client:
