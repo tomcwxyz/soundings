@@ -23,7 +23,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from soundings.contracts.observation import ObservationRecord
 from soundings.question_bank.grouping import QuestionGroup, View, rank_groups
+from soundings.question_bank.local_knowledge import LocalKnowledge, load_local_knowledge
 from soundings.question_bank.store import (
     add_support,
     load_groups,
@@ -31,10 +33,15 @@ from soundings.question_bank.store import (
     supporter_key,
 )
 from soundings.question_bank.topics import gaps_by_topic
+from soundings.seed.themes import THEMES
 
 router = APIRouter(prefix="/v1/question-bank", tags=["question bank"])
 # Routes registered on this router are served under the old name as well.
 _published = APIRouter()
+
+# Observations shown with each topic. /observations has the rest.
+_OBSERVATIONS_PER_TOPIC = 3
+_THEME_KEYS = frozenset(key for key, _, _ in THEMES)
 
 SUPPORTER_COOKIE = "soundings_supporter"
 _SUPPORTER_MAX_AGE = 60 * 60 * 24 * 365
@@ -70,6 +77,11 @@ class UnansweredTopic(BaseModel):
     places: int
     total: int
     questions: list[RankedQuestion]
+    # What local organisations have said. They can write about a topic only if it is
+    # one of the observation themes.
+    accepts_observations: bool
+    observations: list[ObservationRecord]
+    observations_total: int
 
 
 class UnansweredTopics(BaseModel):
@@ -126,18 +138,25 @@ async def unanswered_by_topic(
     ranked = rank_groups(await load_groups(request.app.state.engine), "unanswered")
     supporter = _supporter(request)
     you = supporter_key(supporter) if supporter else None
+    gaps = [gap for gap in gaps_by_topic(ranked) if topic is None or gap.key == topic]
+    local = await load_local_knowledge(
+        request.app.state.engine, gaps, limit=_OBSERVATIONS_PER_TOPIC
+    )
+    nothing = LocalKnowledge()
     return UnansweredTopics(
         topics=[
             UnansweredTopic(
                 key=gap.key,
                 label=gap.label,
                 people=gap.people,
-                places=gap.places,
+                places=len(gap.places),
                 total=len(gap.groups),
                 questions=[_ranked(g, you) for g in gap.groups[:per_topic]],
+                accepts_observations=gap.key in _THEME_KEYS,
+                observations=local.get(gap.key, nothing).observations,
+                observations_total=local.get(gap.key, nothing).total,
             )
-            for gap in gaps_by_topic(ranked)
-            if topic is None or gap.key == topic
+            for gap in gaps
         ]
     )
 

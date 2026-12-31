@@ -19,6 +19,7 @@ const publicApiBase =
 
 const url = new URL(Astro.request.url);
 const initialPlaceId = url.searchParams.get("place_id") ?? undefined;
+const initialTheme = url.searchParams.get("theme") ?? undefined;
 
 // The server checks the cookie, so an expired sign-in shows the sign-in forms.
 const contributor = await getContributor(Astro.request.headers.get("cookie"));
@@ -58,6 +59,7 @@ const contributor = await getContributor(Astro.request.headers.get("cookie"));
           organisationId={contributor.organisation_id}
           organisationName={contributor.organisation_name}
           initialPlaceId={initialPlaceId}
+          initialTheme={initialTheme}
         />
 
         <div id="observation-success" class="confirmation" hidden>

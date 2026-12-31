@@ -58,6 +58,9 @@ See `docs/reviews/2026-11-09-runtime-review.md` for evidence and sequencing.
       (`report_unanswered`), so it joins the "unanswered" view.
 - [x] Group unanswered questions by topic, to show which data to add
       (`server/soundings/question_bank/topics.py` holds the words for each).
+- [x] Show what local organisations say beside each topic's unanswered questions.
+- [ ] Let organisations choose the six topics that aren't observation themes yet,
+      such as transport.
 
 ## Tasks
 

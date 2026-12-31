@@ -7,14 +7,16 @@
 //   organisationId — the authenticated org's ID (read-only hidden field)
 //   organisationName — display name of the org (read-only)
 //   initialPlaceId — optional pre-selected place (from ?place_id= query)
+//   initialTheme — optional pre-selected theme (from ?theme= query)
 
 interface Props {
   organisationId: string;
   organisationName: string;
   initialPlaceId?: string;
+  initialTheme?: string;
 }
 
-const { organisationId, organisationName, initialPlaceId } = Astro.props;
+const { organisationId, organisationName, initialPlaceId, initialTheme } = Astro.props;
 
 // The 12 initial themes from the observations MVP plan (D6).
 const THEMES = [
@@ -57,7 +59,7 @@ const THEMES = [
     <select id="theme" name="theme" required>
       <option value="" disabled selected>— Select a theme —</option>
       {THEMES.map((t) => (
-        <option value={t.key}>{t.label}</option>
+        <option value={t.key} selected={t.key === initialTheme}>{t.label}</option>
       ))}
     </select>
   </div>

@@ -164,3 +164,90 @@ async def test_unanswered_questions_by_topic(client: httpx.AsyncClient) -> None:
     body = (await client.get("/v1/question-bank/unanswered", params={"topic": "housing"})).json()
     assert [t["key"] for t in body["topics"]] == ["housing"]
     assert len(body["topics"][0]["questions"]) == 3
+
+
+@pytest_asyncio.fixture
+async def observations() -> AsyncIterator[None]:
+    """Four housing observations. The oldest is about the place people ask about."""
+
+    async def clean() -> None:
+        async with get_engine().begin() as conn:
+            await conn.execute(text("DELETE FROM data.observation"))
+            await conn.execute(text("DELETE FROM data.organisation WHERE id = 'qb-org'"))
+            await conn.execute(text("DELETE FROM geography.place WHERE id LIKE 'ltla24:QB%'"))
+
+    await clean()
+    async with get_engine().begin() as conn:
+        for key in ("housing", "health"):
+            await conn.execute(
+                text(
+                    "INSERT INTO catalogue.theme (key, label, description) "
+                    "VALUES (:key, 'Test', '') ON CONFLICT (key) DO NOTHING"
+                ),
+                {"key": key},
+            )
+        for code, name in (("QB1", "Testham"), ("QB2", "Elsewhere")):
+            await conn.execute(
+                text(
+                    "INSERT INTO geography.place (id, type, code, name) "
+                    "VALUES (:id, 'ltla24', :code, :name)"
+                ),
+                {"id": f"ltla24:{code}", "code": code, "name": name},
+            )
+        await conn.execute(
+            text(
+                "INSERT INTO data.organisation "
+                "(id, name, classification, source_id, retrieved_at, raw) VALUES "
+                "('qb-org', 'Testham Tenants', ARRAY[]::varchar[], 'ons.geography', now(), '{}')"
+            )
+        )
+        for theme, place, day in (
+            ("housing", "QB1", 1),
+            ("housing", "QB2", 2),
+            ("housing", "QB2", 3),
+            ("housing", "QB2", 4),
+            ("health", "QB1", 5),
+        ):
+            await conn.execute(
+                text(
+                    "INSERT INTO data.observation (id, organisation_id, place_id, period_start, "
+                    "theme, statement, evidence_type, confidence, submitted_at) VALUES "
+                    "(:id, 'qb-org', :place, '2026-01-01', :theme, :statement, "
+                    "'qualitative', 'medium', :submitted)"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "place": f"ltla24:{place}",
+                    "theme": theme,
+                    "statement": f"Seen on day {day}",
+                    "submitted": datetime(2026, 1, day, tzinfo=UTC),
+                },
+            )
+    yield
+    await clean()
+
+
+async def test_local_knowledge_sits_beside_the_gap(
+    client: httpx.AsyncClient, observations: None
+) -> None:
+    await _seed("How damp are homes?", result="no_data")
+    await _seed("How often do buses run?", result="no_data")
+    await _seed("Is there an NHS dentist?", result="ok")
+
+    body = (await client.get("/v1/question-bank/unanswered")).json()
+
+    topics = {t["key"]: t for t in body["topics"]}
+    assert topics.keys() == {"housing", "transport"}  # Health was answered.
+    housing = topics["housing"]
+    assert housing["accepts_observations"] is True
+    assert housing["observations_total"] == 4
+    # The place people asked about, then the newest.
+    assert [o["statement"] for o in housing["observations"]] == [
+        "Seen on day 1",
+        "Seen on day 4",
+        "Seen on day 3",
+    ]
+    assert housing["observations"][0]["organisation_name"] == "Testham Tenants"
+    assert housing["observations"][0]["place_name"] == "Testham"
+    assert topics["transport"]["accepts_observations"] is False
+    assert topics["transport"]["observations"] == []

@@ -1,5 +1,7 @@
 // Plain-language wording for the question bank, shared by the pages that show it.
 
+import type { ObservationRecord } from "./types";
+
 export const VIEWS = ["common", "important", "unanswered"] as const;
 export type QuestionView = (typeof VIEWS)[number];
 
@@ -42,6 +44,11 @@ export interface UnansweredTopic {
   /** How many questions there are; `questions` may hold only the first few. */
   total: number;
   questions: RankedQuestion[];
+  /** Whether organisations can choose this topic when they share an observation. */
+  accepts_observations: boolean;
+  /** The first few. Places people asked about come first, then the newest. */
+  observations: ObservationRecord[];
+  observations_total: number;
 }
 
 export function parseView(value: string | null): QuestionView {
@@ -59,6 +66,14 @@ export function askedBy(q: Pick<RankedQuestion, "people">): string {
 export function topicSummary(t: Pick<UnansweredTopic, "people" | "places">): string {
   const places = t.places === 1 ? "1 place" : `${t.places.toLocaleString("en-GB")} places`;
   return people(t.people) + (t.places > 0 ? `, asking about ${places}` : "");
+}
+
+/** Shorten to whole words. The full text is on /observations. */
+export function excerpt(text: string, max = 280): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${cut.slice(0, space > 0 ? space : max).replace(/[\s.,;:–-]+$/, "")}…`;
 }
 
 export function placesLabel(

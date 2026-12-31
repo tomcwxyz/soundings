@@ -82,7 +82,7 @@ def test_topics_count_each_person_and_place_left_without_an_answer() -> None:
     ]
     topics = gaps_by_topic(rank_groups(group_questions(asked), "unanswered"))
 
-    assert [(t.key, t.people, t.places, len(t.groups)) for t in topics] == [
+    assert [(t.key, t.people, len(t.places), len(t.groups)) for t in topics] == [
         ("transport", 2, 2, 2),
         ("housing", 1, 0, 1),
         # Last, though it has the most people: it says least about what is missing.

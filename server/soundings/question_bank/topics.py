@@ -185,8 +185,8 @@ class TopicGap:
         return len({q.asker for q in self._unanswered})
 
     @property
-    def places(self) -> int:
-        return len({place for q in self._unanswered for place in q.places})
+    def places(self) -> frozenset[str]:
+        return frozenset(place for q in self._unanswered for place in q.places)
 
 
 def gaps_by_topic(ranked: Iterable[QuestionGroup]) -> list[TopicGap]:
@@ -198,4 +198,6 @@ def gaps_by_topic(ranked: Iterable[QuestionGroup]) -> list[TopicGap]:
     for group in ranked:
         key = group_topic(group)
         topics.setdefault(key, TopicGap(key, [])).groups.append(group)
-    return sorted(topics.values(), key=lambda t: (t.key == OTHER, -t.people, -t.places, t.label))
+    return sorted(
+        topics.values(), key=lambda t: (t.key == OTHER, -t.people, -len(t.places), t.label)
+    )

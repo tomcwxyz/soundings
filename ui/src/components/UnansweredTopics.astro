@@ -1,11 +1,18 @@
 ---
 import QuestionList from "./QuestionList.astro";
-import { topicSummary, type UnansweredTopic } from "../lib/question_bank";
+import { excerpt, topicSummary, type UnansweredTopic } from "../lib/question_bank";
+import type { ObservationRecord } from "../lib/types";
 
 interface Props {
   topics: UnansweredTopic[];
 }
 const { topics } = Astro.props;
+
+function year(o: ObservationRecord): string {
+  const start = o.period_start.slice(0, 4);
+  const end = o.period_end?.slice(0, 4) ?? start;
+  return start === end ? start : `${start} to ${end}`;
+}
 ---
 
 {topics.length > 1 && (
@@ -48,6 +55,41 @@ const { topics } = Astro.props;
         )}
       </p>
     )}
+    {t.accepts_observations && (
+      <div class="local">
+        <h3>What local organisations say</h3>
+        {t.observations.length > 0 ? (
+          <>
+            <p class="text-muted text-small">
+              First-hand accounts, not official statistics. They may not answer
+              the questions above.
+            </p>
+            <ul>
+              {t.observations.map((o) => (
+                <li>
+                  <blockquote>{excerpt(o.statement)}</blockquote>
+                  <p class="source">
+                    {o.organisation_name}, about {o.place_name}, {year(o)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <p>
+              <a href={`/observations?theme=${t.key}`}>
+                {t.observations_total === 1
+                  ? "See this observation in full"
+                  : `See all ${t.observations_total.toLocaleString("en-GB")} observations on this topic`}
+              </a>
+            </p>
+          </>
+        ) : (
+          <p>Nobody has shared anything on this topic yet.</p>
+        )}
+        <p>
+          <a href={`/contribute?theme=${t.key}`}>Share what your organisation sees</a>
+        </p>
+      </div>
+    )}
   </section>
 ))}
 
@@ -79,6 +121,33 @@ const { topics } = Astro.props;
   }
   .topic {
     margin-bottom: var(--space-xl);
+  }
+  .local {
+    padding: var(--space-md) 0 0 var(--space-lg);
+    border-left: 3px solid var(--color-accent);
+  }
+  .local h3 {
+    font-size: var(--font-size-lg);
+    margin-bottom: var(--space-xs);
+  }
+  .local ul {
+    list-style: none;
+    padding: 0;
+  }
+  .local li {
+    margin-bottom: var(--space-md);
+    overflow-wrap: anywhere;
+  }
+  .local blockquote {
+    margin: 0;
+  }
+  .local .source {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-light);
+  }
+  .local > p:last-child {
+    margin-bottom: 0;
   }
   .topic h2 {
     margin-bottom: var(--space-xs);

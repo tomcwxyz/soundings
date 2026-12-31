@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   askedBy,
+  excerpt,
   parseView,
   placesLabel,
   supportLabel,
@@ -34,6 +35,12 @@ describe("question bank wording", () => {
       "1,200 people, asking about 3 places",
     );
     expect(topicSummary({ people: 2, places: 0 })).toBe("2 people");
+  });
+
+  it("shortens long text to whole words", () => {
+    expect(excerpt("Short enough.")).toBe("Short enough.");
+    expect(excerpt("Damp homes, and more of them", 13)).toBe("Damp homes…");
+    expect(excerpt("a".repeat(20), 5)).toBe("aaaaa…");
   });
 
   it("says how many people were left without an answer", () => {
