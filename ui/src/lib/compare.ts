@@ -153,6 +153,15 @@ function unique<T extends { indicator: string }>(rows: T[]): T[] {
   return [...new Map(rows.map((row) => [row.indicator, row])).values()];
 }
 
+/**
+ * What one topic's section should fetch: the figures picked from that topic, or
+ * all of it. Each section fetches its own, so asking for more would repeat work.
+ */
+export function liveRequest(topic: string, picked: string[]): string[] {
+  const own = picked.filter((indicator) => topicOf(indicator) === topic);
+  return own.length > 0 ? own : [topic];
+}
+
 /** Every figure that at least one place has, by topic. */
 export function compareTopics(
   places: ComparedPlace[],

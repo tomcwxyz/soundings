@@ -5,6 +5,7 @@ import {
   comparedPlace,
   compareTopics,
   listParam,
+  liveRequest,
   perResident,
 } from "../src/lib/compare";
 import type { PlaceProfile, ProfileIndicator } from "../src/lib/types";
@@ -46,6 +47,18 @@ describe("listParam()", () => {
   it("reads repeated and comma-separated values once each", () => {
     const params = new URLSearchParams("places=a,b&places=c&places=a&places=%20");
     expect(listParam(params, "places")).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("liveRequest()", () => {
+  it("asks only for the figures picked in its own topic", () => {
+    const picked = ["economy.employment_rate", "infrastructure.libraries_count"];
+    expect(liveRequest("infrastructure", picked)).toEqual(["infrastructure.libraries_count"]);
+    expect(liveRequest("economy", picked)).toEqual(["economy.employment_rate"]);
+  });
+
+  it("asks for the whole topic if none were picked", () => {
+    expect(liveRequest("economy", [])).toEqual(["economy"]);
   });
 });
 

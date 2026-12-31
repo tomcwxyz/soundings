@@ -4,19 +4,19 @@
 import ComparedFigures from "./ComparedFigures.astro";
 import MissingFigures from "./MissingFigures.astro";
 import { getPlaceProfile } from "../lib/api";
-import { compareTopics, type ComparedPlace, type ComparedTopic } from "../lib/compare";
+import { compareTopics, liveRequest, type ComparedPlace, type ComparedTopic } from "../lib/compare";
 
 interface Props {
   places: ComparedPlace[];
   topic: string;
-  /** Exact figures to fetch, or the whole topic if there are none. */
+  /** The figures picked, from any topic. Empty means every figure. */
   indicators: string[];
   missing: string[];
 }
 
 const { places, topic, indicators, missing } = Astro.props;
 const cookieHeader = Astro.request.headers.get("cookie") ?? undefined;
-const include = indicators.length > 0 ? indicators : [topic];
+const include = liveRequest(topic, indicators);
 
 let found: ComparedTopic | undefined;
 let failed = false;
